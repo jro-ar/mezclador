@@ -1,0 +1,4 @@
+{"name":"Mezclador","short_name":"Mezclador","lang":"es","id":"./","start_url":"./","scope":"./","display":"standalone","background_color":"#231c2b","theme_color":"#231c2b",
+"icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}],
+"launch_handler":{"client_mode":"focus-existing"},
+"share_target":{"action":"./","method":"GET","params":{"title":"title","text":"text","url":"url"}}}

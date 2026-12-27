@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#231c2b">
+<title>Mezclador</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#231c2b;--panel:#31273b;--line:#574763;--ink:#fbf3ee;--dim:#c9b9cc;--A:#ff8a5c;--B:#6fd6c6;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+main{flex:1;overflow-y:auto;padding:12px}
+.wrap{max-width:1240px;margin:auto}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--c,var(--ink))}
+#decks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.deck{--c:var(--A);background:var(--panel);border-radius:14px;padding:12px;border-top:6px solid var(--c)}
+.deck.B{--c:var(--B)}
+.head{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.head b{font-size:26px;line-height:1;color:var(--c)}
+.title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.video{aspect-ratio:16/9;min-height:200px;width:100%;background:#120d17;border-radius:6px;overflow:hidden}
+.video iframe{display:block;width:100%;height:100%;border:0}
+.time{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:var(--dim);font-size:14px}
+.row{display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap}
+.row>button{flex:1 1 auto;background:var(--bg)}
+.play{background:var(--c)!important;color:#1b1320;font-weight:700;border-color:transparent;min-width:110px}
+label.sl{display:grid;grid-template-columns:70px 1fr;align-items:center;font-size:14px;color:var(--dim);margin-top:4px}
+select{min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:0 8px}
+.queue{margin:10px 0 0;padding:0;list-style:none;font-size:14px}
+.queue li,#lib li{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:4px 0}
+.queue span,#lib .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#add{display:flex;gap:8px;margin:18px 0 6px}
+#add input{flex:1;min-height:48px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 12px}
+#add button{background:var(--ink);color:#1b1320;font-weight:700}
+h2{font-size:20px;margin:18px 0 6px}
+.hint{color:var(--dim);font-size:14px;margin:4px 0}
+#lib{list-style:none;margin:0;padding:0}
+#lib .bad{text-decoration:line-through;color:var(--dim)}
+#lib small{color:var(--dim);white-space:nowrap}
+.a{color:var(--A);font-weight:800}.b{color:var(--B);font-weight:800}
+.x{background:none!important;border:0;color:var(--dim);flex:none!important}
+footer{background:#3b2f47;padding:8px 14px 12px}
+#xfrow{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;font-size:24px}
+#xf{height:44px}
+#ctl{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+#mix{background:var(--ink);color:#1b1320;font-weight:700;flex:1 1 150px;max-width:340px}
+#auto[aria-pressed=true]{background:var(--B);color:#1b1320;font-weight:700}
+#msg{min-height:20px;text-align:center;font-size:14px;margin-bottom:2px}
+@media(max-width:640px){#decks{grid-template-columns:minmax(0,1fr)}.video{aspect-ratio:auto;height:200px}}
+</style>
+</head>
+<body>
+<main><div class="wrap">
+<div id="decks"></div>
+<form id="add"><input id="q" autocomplete="off" aria-label="Link o búsqueda" placeholder="Pegá un link o escribí un tema"><button>Agregar</button></form>
+<p class="hint">Sirve el link de un tema o de una lista tuya (pública u oculta, no privada). Si escribís un nombre, se abre la búsqueda en YouTube para copiar el link.</p>
+<h2>Mis temas</h2>
+<ul id="lib"></ul>
+<p class="hint" id="empty">Todavía no hay temas. Agregá el primero arriba y mandalo a la bandeja A o B.</p>
+</div></main>
+<footer><div class="wrap">
+<div id="msg" role="status"></div>
+<div id="xfrow"><span class="a">A</span><input id="xf" type="range" min="0" max="1000" value="0" aria-label="Pasar de A a B"><span class="b">B</span></div>
+<div id="ctl"><button id="mix">Mezclar a B</button>
+<select id="secs" aria-label="Duración de la mezcla"><option value="3">3 s</option><option value="6">6 s</option><option value="10" selected>10 s</option><option value="16">16 s</option><option value="25">25 s</option></select>
+<button id="auto" aria-pressed="false">Automático</button></div>
+</div></footer>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), N=['A','B'];
+let store={lib:[],secs:'10'};
+try{const s=JSON.parse(localStorage.getItem('mezclador')||'null');if(s&&Array.isArray(s.lib))store={...store,...s}}catch{}
+const save=()=>{try{localStorage.setItem('mezclador',JSON.stringify(store))}catch{}};
+const track=id=>store.lib.find(t=>t.id===id);
+const name=id=>track(id)?.title||'Tema de YouTube';
+const fmt=s=>{s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
+let msgT;function say(t,ms=6000){$('#msg').textContent=t;clearTimeout(msgT);if(ms)msgT=setTimeout(()=>$('#msg').textContent='',ms)}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+
+/* ---------- bandejas ---------- */
+const decks=[0,1].map(i=>{
+  const r=el('section','deck '+N[i]);r.setAttribute('aria-label','Bandeja '+N[i]);
+  r.innerHTML=`<div class="head"><b>${N[i]}</b><span class="title">Vacía</span></div>
+<div class="video"><div id="yt${i}"></div></div>
+<input class="pos" type="range" min="0" max="1000" value="0" aria-label="Posición en ${N[i]}">
+<div class="time"><span class="cur">0:00</span><span class="rem">-0:00</span></div>
+<div class="row"><button class="play">Play</button><button class="back">−10 s</button><button class="fwd">+10 s</button></div>
+<div class="row"><button class="mark">Marcar punto</button><button class="go" disabled>Ir al punto</button></div>
+<label class="sl">Volumen<input class="vol" type="range" min="0" max="100" value="100"></label>
+<div class="row"><button class="tap">Marcar ritmo</button><select class="rate" aria-label="Velocidad de ${N[i]}"><option value="1">1x</option></select></div>
+<ul class="queue"></ul>`;
+  $('#decks').append(r);
+  return{i,r,p:null,ready:false,id:null,state:-1,queue:[],vol:1,gain:1,drag:false,taps:[],sent:-1,want:null,q:s=>r.querySelector(s)};
+});
+const playing=d=>d.state===1||d.state===3;
+let xf=0,fade=null,auto=false,seq=null,importing=null;
+
+function applyVol(){
+  for(const d of decks){
+    if(!d.ready)continue;
+    const k=d.i?Math.sin(xf*Math.PI/2):Math.cos(xf*Math.PI/2);
+    const v=Math.round(100*d.vol*d.gain*k);
+    if(v!==d.sent){d.p.setVolume(v);d.sent=v}
+  }
+}
+function setX(v){xf=Math.min(1,Math.max(0,v));$('#xf').value=Math.round(xf*1000);applyVol();
+  if(!fade&&!seq)$('#mix').textContent='Mezclar a '+(xf<.5?'B':'A')}
+function load(d,id,play=false){
+  d.id=id;d.want=null;d.cue=track(id)?.cue??null;d.q('.title').textContent=name(id);d.q('.go').disabled=d.cue==null;
+  d.state=-1;d.sent=-1;d.taps=[];showBpm(d);
+  if(!d.ready){d.want=id;return}
+  d.p[play?'loadVideoById':'cueVideoById']({videoId:id});applyVol();drawDeck(d);
+}
+function send(d,id){
+  if(importing?.d===d)return say('Esperá un segundo, estoy leyendo la lista.');
+  if(d.id&&(playing(d)||d.queue.length||d.state===2)){d.queue.push(id);drawDeck(d);say(`Queda en espera en la bandeja ${N[d.i]}.`)}
+  else load(d,id);
+}
+function advance(d){
+  let id=d.queue.shift();
+  if(!id&&auto){
+    const ok=store.lib.filter(t=>!t.bad),o=decks[1-d.i];
+    if(ok.length){const base=ok.findIndex(t=>t.id===(o.id||d.id));id=ok[(base+1)%ok.length].id;if(id===d.id&&ok.length>2)id=ok[(base+2)%ok.length].id}
+  }
+  if(id)load(d,id);else if(d.id){d.p.pauseVideo();d.p.seekTo(0,true)}
+  drawDeck(d);
+}
+function drawDeck(d){
+  d.q('.play').textContent=playing(d)?'Pausa':'Play';
+  const u=d.q('.queue');u.replaceChildren();
+  d.queue.forEach((id,n)=>{const li=el('li');li.append(el('span','',(n?'':'Sigue: ')+name(id)));
+    const now=el('button','','Poner');now.onclick=()=>{d.queue.splice(n,1);if(fade||seq)stopMix();load(d,id)};
+    const x=el('button','x','Quitar');x.onclick=()=>{d.queue.splice(n,1);drawDeck(d)};li.append(now,x);u.append(li)});
+}
+function toggle(d){
+  if(!d.id)return say(`La bandeja ${N[d.i]} está vacía: mandale un tema de la lista.`);
+  if(!d.ready)return say('YouTube todavía está cargando.');
+  if(playing(d)){if(fade||seq)stopMix();d.p.pauseVideo()}else{d.gain=1;d.sent=-1;applyVol();d.p.playVideo();wake()}
+}
+function showBpm(d){const b=track(d.id)?.bpm;d.q('.tap').textContent=b?`Ritmo: ${b} BPM`:'Marcar ritmo'}
+for(const d of decks){
+  const q=d.q;
+  q('.play').onclick=()=>toggle(d);
+  const jump=s=>d.id&&d.ready&&d.p.seekTo(Math.max(0,d.p.getCurrentTime()+s),true);
+  q('.back').onclick=()=>jump(-10);q('.fwd').onclick=()=>jump(10);
+  q('.vol').oninput=e=>{d.vol=e.target.value/100;applyVol()};
+  q('.pos').oninput=()=>{d.drag=true;q('.cur').textContent=fmt(q('.pos').value/1000*(d.p?.getDuration?.()||0))};
+  q('.pos').onchange=()=>{d.drag=false;if(d.id&&d.ready)d.p.seekTo(q('.pos').value/1000*d.p.getDuration(),true)};
+  q('.mark').onclick=()=>{if(!d.id||!d.ready)return;d.cue=d.p.getCurrentTime();const t=track(d.id);if(t){t.cue=d.cue;save()}q('.go').disabled=false;say(`Punto marcado en ${fmt(d.cue)}. Queda guardado para este tema.`)};
+  q('.go').onclick=()=>d.ready&&d.p.seekTo(d.cue,true);
+  q('.rate').onchange=e=>d.ready&&d.p.setPlaybackRate(+e.target.value);
+  q('.tap').onclick=()=>{
+    if(!d.id)return;const n=performance.now();if(n-(d.taps.at(-1)||0)>2000)d.taps=[];d.taps.push(n);
+    if(d.taps.length<4){q('.tap').textContent='Seguí tocando al ritmo…';return}
+    const a=d.taps.slice(-12),b=Math.round(60000*(a.length-1)/(a.at(-1)-a[0])),t=track(d.id);
+    if(t){t.bpm=b;save();drawLib()}q('.tap').textContent=`Ritmo: ${b} BPM`};
+}
+
+/* ---------- mezcla ---------- */
+function stopMix(){fade=null;seq=null;for(const d of decks)d.gain=1;setX(xf)}
+function mix(){
+  if(fade||seq){stopMix();return say('Mezcla frenada.')}
+  const to=decks[xf<.5?1:0],from=decks[1-to.i];
+  if(!to.id)return say(`Primero poné un tema en la bandeja ${N[to.i]}.`);
+  if(!to.ready)return say('YouTube todavía está cargando.');
+  if(!playing(to))to.p.playVideo();
+  wake();
+  fade={to,from,x0:xf,t0:null,asked:Date.now(),ms:+$('#secs').value*1000};
+  $('#mix').textContent='Frenar mezcla';say(`Pasando a la bandeja ${N[to.i]}…`,0);
+}
+/* Automático: un tema baja y recién ahí arranca el otro (YouTube no permite dos reproductores arrancando solos a la vez). */
+function autoNext(from){
+  const to=decks[1-from.i];if(!to.id)advance(to);if(!to.id)return;
+  fade=null;seq={from,to,phase:'out',t0:Date.now(),ms:Math.max(300,Math.min(4000,remaining(from)*1000-600))};
+  $('#mix').textContent='Frenar mezcla';
+}
+function remaining(d){const D=d.p?.getDuration?.()||0;return D?(D-d.p.getCurrentTime())/(d.p.getPlaybackRate?.()||1):0}
+function step(){
+  const now=Date.now();
+  if(fade){
+    if(!fade.t0){if(fade.to.state===1)fade.t0=now;
+      else if(now-fade.asked>12000){const n=N[fade.to.i];stopMix();return say(`La bandeja ${n} no arrancó. Dale Play en el video y probá de nuevo.`)}
+      return}
+    const k=Math.min(1,(now-fade.t0)/fade.ms);setX(fade.x0+(fade.to.i-fade.x0)*k);
+    if(k===1){const f=fade.from;fade=null;setX(xf);say('');f.p.pauseVideo();f.state=2;if(f.queue.length||auto)advance(f)}
+  }else if(seq){
+    const s=seq,k=Math.min(1,(now-s.t0)/s.ms);
+    if(s.phase==='out'){s.from.gain=1-k;applyVol();
+      if(k===1){s.from.p.pauseVideo();s.from.state=2;s.to.gain=0;setX(s.to.i);s.to.p.playVideo();s.phase='wait';s.t0=now}}
+    else if(s.phase==='wait'){if(s.to.state===1){s.phase='in';s.t0=now;s.ms=1500}
+      else if(now-s.t0>12000){const n=N[s.to.i];stopMix();say(`La bandeja ${n} no arrancó. Dale Play.`)}}
+    else{s.to.gain=k;applyVol();if(k===1){s.from.gain=1;seq=null;setX(xf);advance(s.from)}}
+  }
+}
+function tick(){
+  for(const d of decks){
+    if(!d.ready||!d.id||importing?.d===d)continue;
+    const D=d.p.getDuration?.()||0,t=d.p.getCurrentTime?.()||0;
+    if(!d.drag){d.q('.pos').value=D?t/D*1000:0;d.q('.cur').textContent=fmt(t)}
+    d.q('.rem').textContent='-'+fmt(D-t);
+  }
+  if(auto&&!fade&&!seq){
+    const live=decks[xf<.5?0:1],o=decks[1-live.i];
+    if(!o.id)advance(o);
+    if(live.state===1&&!playing(o)){const r=remaining(live);if(r>0&&r<=5)autoNext(live)}
+  }
+}
+setInterval(step,50);setInterval(tick,250);
+$('#mix').onclick=mix;
+$('#xf').oninput=e=>{const v=e.target.value/1000;if(fade||seq){stopMix();say('')}setX(v)};
+$('#secs').value=store.secs;$('#secs').onchange=e=>{store.secs=e.target.value;save()};
+$('#auto').onclick=()=>{auto=!auto;$('#auto').setAttribute('aria-pressed',auto);
+  if(auto&&!store.lib.length&&!decks.some(d=>d.id)){say('Agregá temas y después dale Play a una bandeja.');return}
+  say(auto?'Automático: al terminar un tema, sigue solo con la otra bandeja.':'Automático apagado.')};
+addEventListener('keydown',e=>{if(/INPUT|SELECT|BUTTON/.test(e.target.tagName)||e.ctrlKey||e.metaKey)return;
+  const k=e.key.toLowerCase();if(k==='a')toggle(decks[0]);else if(k==='b')toggle(decks[1]);else if(k==='m')mix()});
+let lock;async function wake(){try{if(!lock||lock.released)lock=await navigator.wakeLock?.request('screen')}catch{}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&decks.some(playing))wake()});
+
+/* ---------- temas ---------- */
+function parse(text){
+  const m=text.match(/https?:\/\/\S+/)||text.match(/^(?:www\.|m\.|music\.)?youtu\S+/i);
+  if(m){try{
+    const u=new URL(/^http/.test(m[0])?m[0]:'https://'+m[0]),h=u.hostname.replace(/^(www|m|music)\./,'');
+    let v=null;
+    if(h==='youtu.be')v=u.pathname.slice(1).split('/')[0];
+    else if(h==='youtube.com')v=u.searchParams.get('v')||u.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)?.[1];
+    else return{bad:true};
+    if(/^[\w-]{11}$/.test(v||''))return{v};
+    const l=u.searchParams.get('list');if(/^[\w-]{10,}$/.test(l||''))return{l};
+  }catch{}return{bad:true}}
+  return{text};
+}
+async function title(t){
+  const link='https://www.youtube.com/watch?v='+t.id;
+  for(const u of['https://www.youtube.com/oembed?format=json&url=','https://noembed.com/embed?url=']){
+    try{const j=await(await fetch(u+encodeURIComponent(link))).json();
+      if(j.title){setTitle(t,j.title);return}}catch{}
+  }
+}
+function setTitle(t,s){t.title=s;save();drawLib();for(const d of decks){if(d.id===t.id)d.q('.title').textContent=s;drawDeck(d)}}
+async function addIds(ids){
+  const fresh=[...new Set(ids)].filter(id=>!track(id)).map(id=>({id,title:''}));
+  store.lib.push(...fresh);save();drawLib();
+  say(fresh.length?(fresh.length===1?'Tema agregado.':`${fresh.length} temas agregados.`):'Ya estaba en tu lista.');
+  for(let i=0;i<fresh.length;i+=5)await Promise.all(fresh.slice(i,i+5).map(title));
+}
+function importList(l){
+  const d=decks.find(d=>d.ready&&!playing(d)&&!(fade||seq));
+  if(!d)return say('Para leer una lista necesito una bandeja en pausa. Pausá una y probá de nuevo.');
+  importing={d,at:d.p.getCurrentTime?.()||0,timer:setTimeout(()=>endImport(null),12000)};
+  say('Leyendo la lista…',0);d.p.cuePlaylist({listType:'playlist',list:l});
+}
+function endImport(ids){
+  const{d,at,timer}=importing;clearTimeout(timer);importing=null;
+  if(d.id)d.p.cueVideoById({videoId:d.id,startSeconds:at});else d.p.stopVideo();
+  if(ids?.length)addIds(ids);else say('No pude leer esa lista. Tiene que ser pública u oculta, no privada.',9000);
+}
+function add(text){
+  const r=parse(text.trim());
+  if(r.v)addIds([r.v]);else if(r.l)importList(r.l);
+  else if(r.bad)say('Ese link no es de un tema o una lista de YouTube.');
+  else if(r.text){window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(r.text),'_blank');say('Copiá el link del tema y pegalo acá.',12000)}
+}
+$('#add').onsubmit=e=>{e.preventDefault();const v=$('#q').value;if(v.trim()){add(v);$('#q').value=''}};
+function drawLib(){
+  $('#empty').hidden=!!store.lib.length;
+  $('#lib').replaceChildren(...store.lib.map(t=>{
+    const li=el('li'),s=el('span','t'+(t.bad?' bad':''),t.title||'Tema de YouTube');li.append(s);
+    if(t.bpm)li.append(el('small','',t.bpm+' BPM'));
+    if(t.bad)li.append(el('small','','No deja mezclarlo'));
+    else decks.forEach(d=>{const b=el('button',N[d.i].toLowerCase(),N[d.i]);b.setAttribute('aria-label',`Mandar a la bandeja ${N[d.i]}`);b.onclick=()=>send(d,t.id);li.append(b)});
+    const x=el('button','x','Quitar');x.onclick=()=>{store.lib=store.lib.filter(o=>o!==t);save();drawLib()};li.append(x);return li}));
+}
+drawLib();
+
+/* ---------- YouTube ---------- */
+window.onYouTubeIframeAPIReady=()=>decks.forEach(d=>{
+  d.p=new YT.Player('yt'+d.i,{width:'100%',height:'100%',playerVars:{playsinline:1,rel:0,origin:location.origin},events:{
+    onReady(){d.ready=true;d.sent=-1;applyVol();if(d.want)load(d,d.want);if(decks.every(x=>x.ready))start()},
+    onStateChange(e){
+      if(importing?.d===d){if(e.data===5){const l=d.p.getPlaylist?.();if(l?.length)endImport(l)}return}
+      d.state=e.data;
+      if(e.data===1){d.sent=-1;applyVol();
+        const t=track(d.id),n=d.p.getVideoData?.();if(t&&!t.title&&n?.title&&n.video_id===t.id)setTitle(t,n.title);
+        const rs=d.p.getAvailablePlaybackRates?.()||[1],s=d.q('.rate');
+        s.replaceChildren(...rs.map(r=>{const o=el('option','',r+'x');o.value=r;return o}));s.value=d.p.getPlaybackRate()}
+      if(e.data===0&&!fade&&!seq){const live=(xf<.5?0:1)===d.i;
+        if(auto&&live)autoNext(d);else if(d.queue.length)advance(d)}
+      drawDeck(d)},
+    onPlaybackRateChange(e){d.q('.rate').value=e.data},
+    onError(e){
+      if(importing?.d===d)return endImport(null);
+      const c=e.data,t=track(d.id);
+      if([100,101,150].includes(c)){
+        if(t){t.bad=true;save();drawLib()}
+        say(`«${name(d.id)}» no se puede usar fuera de YouTube. Probá con otra versión.`,9000);
+        if(fade||seq)stopMix();d.id=null;d.state=-1;d.q('.title').textContent='Vacía';
+        if(d.queue.length||auto)advance(d);
+      }else say(`YouTube no pudo cargar el tema (error ${c}).`,9000);
+      drawDeck(d)}
+  }})
+});
+let started=false;
+function start(){if(started)return;started=true;
+  if('launchQueue'in window)launchQueue.setConsumer(p=>p.targetURL&&shared(new URL(p.targetURL)));
+  shared(new URL(location.href));history.replaceState(null,'',location.pathname);
+  store.lib.filter(t=>!t.title).slice(0,50).forEach(title)}
+let lastShare='';
+function shared(u){const s=['url','text','title'].map(k=>u.searchParams.get(k)).find(x=>x&&/youtu/.test(x));if(s&&s!==lastShare){lastShare=s;setTimeout(()=>lastShare='',3000);add(s)}}
+const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';
+sc.onerror=()=>say('No se pudo conectar con YouTube. Revisá internet y recargá.',0);document.head.append(sc);
+</script>
+</body></html>
