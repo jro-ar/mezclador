@@ -45,6 +45,7 @@ select{min-height:44px;background:var(--bg);border:1px solid var(--line);border-
 h2{font-size:20px;margin:18px 0 6px}
 .hint{color:var(--dim);font-size:14px;margin:4px 0}
 #lib{list-style:none;margin:0;padding:0}
+#inst{display:block;width:100%;margin-bottom:12px;background:var(--ink);color:#1b1320;font-weight:700}
 #lib .bad{text-decoration:line-through;color:var(--dim)}
 #lib small{color:var(--dim);white-space:nowrap}
 .a{color:var(--A);font-weight:800}.b{color:var(--B);font-weight:800}
@@ -62,6 +63,7 @@ footer{background:#3b2f47;padding:8px 14px 12px}
 </head>
 <body>
 <main><div class="wrap">
+<button id="inst" hidden>Instalar Mezclador como app</button>
 <div id="decks"></div>
 <form id="add"><input id="q" autocomplete="off" aria-label="Link o búsqueda" placeholder="Pegá un link o escribí un tema"><button>Agregar</button></form>
 <p class="hint">Sirve el link de un tema o de una lista tuya (pública u oculta, no privada). Si escribís un nombre, se abre la búsqueda en YouTube para copiar el link.</p>
@@ -284,6 +286,12 @@ function drawLib(){
     const x=el('button','x','Quitar');x.onclick=()=>{store.lib=store.lib.filter(o=>o!==t);save();drawLib()};li.append(x);return li}));
 }
 drawLib();
+
+/* ---------- instalar ---------- */
+let inst=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();inst=e;$('#inst').hidden=false});
+addEventListener('appinstalled',()=>{$('#inst').hidden=true;say('Listo: Mezclador ya quedó instalada.',9000)});
+$('#inst').onclick=async()=>{if(!inst)return;const p=inst;inst=null;$('#inst').hidden=true;try{await p.prompt()}catch{say('No se pudo abrir la instalación. Recargá la página y probá de nuevo.')}};
 
 /* ---------- YouTube ---------- */
 window.onYouTubeIframeAPIReady=()=>decks.forEach(d=>{
