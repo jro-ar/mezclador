@@ -56,6 +56,7 @@ footer{background:#3b2f47;padding:8px 14px 12px}
 #mix{background:var(--ink);color:#1b1320;font-weight:700;flex:1 1 150px;max-width:340px}
 #auto[aria-pressed=true]{background:var(--B);color:#1b1320;font-weight:700}
 #msg{min-height:20px;text-align:center;font-size:14px;margin-bottom:2px}
+@media(min-width:641px) and (max-height:900px){.video{aspect-ratio:auto;height:max(200px,calc(100dvh - 480px))}.time{margin-top:-6px}#msg:empty{min-height:0}footer{padding:4px 14px 8px}#xf{height:34px}main{padding-top:8px}}
 @media(max-width:640px){#decks{grid-template-columns:minmax(0,1fr)}.video{aspect-ratio:auto;height:200px}}
 </style>
 </head>
