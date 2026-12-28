@@ -300,7 +300,7 @@ function drawLib(){
 
 /* ---------- mi cuenta de YouTube ----------
    Permiso de solo lectura. El acceso dura una hora y nunca se guarda; se guardan solo las listas ya vistas. */
-const CLIENT_ID='';
+const CLIENT_ID='669126977923-f3saimj4bjkj0q415rr9chfquo70pskh.apps.googleusercontent.com';
 let token=null,tokenEnd=0,client=null,cache={pl:null,items:{}},open_=null,found=null;
 try{cache={...cache,...JSON.parse(localStorage.getItem('mezclador-yt')||'{}')}}catch{}
 const saveYt=()=>{try{localStorage.setItem('mezclador-yt',JSON.stringify(cache))}catch{}};
