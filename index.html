@@ -46,6 +46,15 @@ h2{font-size:20px;margin:18px 0 6px}
 .hint{color:var(--dim);font-size:14px;margin:4px 0}
 #lib{list-style:none;margin:0;padding:0}
 #inst{display:block;width:100%;margin-bottom:12px;background:var(--ink);color:#1b1320;font-weight:700}
+#tabs{display:flex;gap:8px;margin:18px 0 8px}
+#tabs button{flex:1}#tabs button[aria-pressed=true]{background:var(--ink);color:#1b1320;font-weight:700}
+#yt{list-style:none;margin:0;padding:0}
+#yt li{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:4px 0}
+#yt .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#yt .pl{flex:1;text-align:left;background:none;border:0;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#yt small{color:var(--dim);white-space:nowrap}
+#ytbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+#ytbar b{flex:1 1 140px}
 #lib .bad{text-decoration:line-through;color:var(--dim)}
 #lib small{color:var(--dim);white-space:nowrap}
 .a{color:var(--A);font-weight:800}.b{color:var(--B);font-weight:800}
@@ -67,7 +76,9 @@ footer{background:#3b2f47;padding:8px 14px 12px}
 <div id="decks"></div>
 <form id="add"><input id="q" autocomplete="off" aria-label="Link o búsqueda" placeholder="Pegá un link o escribí un tema"><button>Agregar</button></form>
 <p class="hint">Sirve el link de un tema o de una lista tuya (pública u oculta, no privada). Si escribís un nombre, se abre la búsqueda en YouTube para copiar el link.</p>
-<h2>Mis temas</h2>
+<h2 id="h2">Mis temas</h2>
+<div id="tabs" hidden><button data-v="lib">Mis temas</button><button data-v="pl">Mis listas</button><button data-v="q">Buscar</button></div>
+<div id="ytbox" hidden><div id="ytbar"></div><ul id="yt"></ul></div>
 <ul id="lib"></ul>
 <p class="hint" id="empty">Todavía no hay temas. Agregá el primero arriba y mandalo a la bandeja A o B.</p>
 </div></main>
@@ -106,7 +117,7 @@ const decks=[0,1].map(i=>{
   return{i,r,p:null,ready:false,id:null,state:-1,queue:[],vol:1,gain:1,drag:false,taps:[],sent:-1,want:null,q:s=>r.querySelector(s)};
 });
 const playing=d=>d.state===1||d.state===3;
-let xf=0,fade=null,auto=false,seq=null,importing=null;
+let view='lib',xf=0,fade=null,auto=false,seq=null,importing=null;
 
 function applyVol(){
   for(const d of decks){
@@ -273,11 +284,12 @@ function add(text){
   const r=parse(text.trim());
   if(r.v)addIds([r.v]);else if(r.l)importList(r.l);
   else if(r.bad)say('Ese link no es de un tema o una lista de YouTube.');
+  else if(r.text&&CLIENT_ID)search(r.text);
   else if(r.text){window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(r.text),'_blank');say('Copiá el link del tema y pegalo acá.',12000)}
 }
 $('#add').onsubmit=e=>{e.preventDefault();const v=$('#q').value;if(v.trim()){add(v);$('#q').value=''}};
 function drawLib(){
-  $('#empty').hidden=!!store.lib.length;
+  $('#empty').hidden=!!store.lib.length||view!=='lib';
   $('#lib').replaceChildren(...store.lib.map(t=>{
     const li=el('li'),s=el('span','t'+(t.bad?' bad':''),t.title||'Tema de YouTube');li.append(s);
     if(t.bpm)li.append(el('small','',t.bpm+' BPM'));
@@ -285,7 +297,80 @@ function drawLib(){
     else decks.forEach(d=>{const b=el('button',N[d.i].toLowerCase(),N[d.i]);b.setAttribute('aria-label',`Mandar a la bandeja ${N[d.i]}`);b.onclick=()=>send(d,t.id);li.append(b)});
     const x=el('button','x','Quitar');x.onclick=()=>{store.lib=store.lib.filter(o=>o!==t);save();drawLib()};li.append(x);return li}));
 }
-drawLib();
+
+/* ---------- mi cuenta de YouTube ----------
+   Permiso de solo lectura. El acceso dura una hora y nunca se guarda; se guardan solo las listas ya vistas. */
+const CLIENT_ID='';
+let token=null,tokenEnd=0,client=null,cache={pl:null,items:{}},open_=null,found=null;
+try{cache={...cache,...JSON.parse(localStorage.getItem('mezclador-yt')||'{}')}}catch{}
+const saveYt=()=>{try{localStorage.setItem('mezclador-yt',JSON.stringify(cache))}catch{}};
+const plain=t=>new DOMParser().parseFromString(t||'','text/html').documentElement.textContent;
+function connect(){
+  if(token&&Date.now()<tokenEnd)return Promise.resolve();
+  return new Promise((ok,no)=>{
+    if(!window.google?.accounts?.oauth2)return no(Error('Google todavía está cargando. Probá de nuevo en unos segundos.'));
+    client=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:'https://www.googleapis.com/auth/youtube.readonly',
+      callback(r){if(r.error||!r.access_token||!google.accounts.oauth2.hasGrantedAllScopes(r,'https://www.googleapis.com/auth/youtube.readonly'))return no(Error('Falta el permiso para ver tus listas. Tocá Conectar y marcá la casilla de YouTube.'));
+        token=r.access_token;tokenEnd=Date.now()+(r.expires_in-60)*1000;ok()},
+      error_callback(e){no(Error(e?.type==='popup_failed_to_open'?'El navegador bloqueó la ventana de Google. Permitila y probá de nuevo.':'No se completó la conexión con Google.'))}});
+    client.requestAccessToken({prompt:''});
+  });
+}
+async function api(path,params){
+  await connect();
+  const x=await fetch('https://www.googleapis.com/youtube/v3/'+path+'?'+new URLSearchParams(params),{headers:{Authorization:'Bearer '+token}});
+  const j=await x.json().catch(()=>({}));
+  if(x.ok)return j;
+  const why=j.error?.errors?.[0]?.reason||'';
+  if(x.status===401){token=null;throw Error('Se venció la conexión. Tocá de nuevo para renovarla.')}
+  if(/quota|rateLimit/i.test(why))throw Error('YouTube llegó al límite de búsquedas de hoy. Tus listas ya abiertas siguen disponibles.');
+  if(x.status===404)throw Error('No encontré esa lista en tu cuenta.');
+  throw Error('YouTube no respondió bien. Probá de nuevo.');
+}
+async function all(path,params,max){const out=[];let pageToken='';
+  do{const j=await api(path,{...params,maxResults:50,...(pageToken&&{pageToken})});out.push(...(j.items||[]));pageToken=j.nextPageToken}while(pageToken&&out.length<max);return out}
+let busy=false;
+async function job(text,f){if(busy)return;busy=true;say(text,0);try{await f();say('')}catch(e){say(e.message,9000)}finally{busy=false;drawYt()}}
+const loadLists=()=>job('Buscando tus listas…',async()=>{
+  const l=await all('playlists',{part:'snippet,contentDetails',mine:true},500);
+  cache.pl=[{id:'LL',t:'Me gusta'},...l.map(p=>({id:p.id,t:p.snippet.title,n:p.contentDetails.itemCount}))];saveYt()});
+const loadItems=id=>job('Abriendo la lista…',async()=>{
+  const l=await all('playlistItems',{part:'snippet',playlistId:id},500);
+  cache.items[id]=l.filter(i=>i.snippet.videoOwnerChannelTitle).map(i=>song(i.snippet.resourceId.videoId,i.snippet.title,i.snippet.videoOwnerChannelTitle));saveYt()});
+function song(id,t,ch){t=plain(t);ch=plain(ch);return{id,title:/ - Topic$/.test(ch)?`${ch.slice(0,-8)} - ${t}`:t}}
+function search(text){view='q';found={text,l:[]};drawYt();
+  job('Buscando…',async()=>{const j=await api('search',{part:'snippet',type:'video',videoEmbeddable:'true',videoCategoryId:'10',maxResults:25,q:text});
+    found={text,l:j.items.map(i=>song(i.id.videoId,i.snippet.title,i.snippet.channelTitle))}})}
+function keep(t){if(!track(t.id)){store.lib.push({id:t.id,title:t.title});save();drawLib()}}
+function ytRow(t){const li=el('li');li.append(el('span','t',t.title));
+  if(track(t.id)?.bad)li.append(el('small','','No deja mezclarlo'));
+  else decks.forEach(d=>{const b=el('button',N[d.i].toLowerCase(),N[d.i]);b.setAttribute('aria-label',`Mandar a la bandeja ${N[d.i]}`);b.onclick=()=>{keep(t);send(d,t.id)};li.append(b)});return li}
+function drawYt(){
+  const on=!!CLIENT_ID,bar=$('#ytbar'),u=$('#yt');$('#tabs').hidden=!on;$('#h2').hidden=on;
+  if(!on)return;
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
+  $('#ytbox').hidden=view==='lib';$('#lib').hidden=view!=='lib';$('#empty').hidden=!!store.lib.length||view!=='lib';
+  bar.replaceChildren();u.replaceChildren();
+  const btn=(t,f)=>{const b=el('button','',t);b.onclick=f;bar.append(b)};
+  if(view==='q'){
+    if(!found)bar.append(el('p','hint','Escribí un tema o artista arriba y tocá Agregar para buscarlo acá.'));
+    else{bar.append(el('b','',found.l.length||busy?`Resultados: ${found.text}`:`Sin resultados para ${found.text}`));u.append(...found.l.map(ytRow))}
+  }else if(view==='pl'&&open_){
+    const l=cache.items[open_.id];btn('Volver',()=>{open_=null;drawYt()});bar.append(el('b','',open_.t));
+    if(l?.length)btn('Agregar todos',()=>{const n=store.lib.length;l.forEach(t=>track(t.id)||store.lib.push({id:t.id,title:t.title}));save();drawLib();say(`${store.lib.length-n} temas agregados a Mis temas.`)});
+    btn('Actualizar',()=>loadItems(open_.id));
+    if(l)l.length?u.append(...l.map(ytRow)):bar.append(el('p','hint','Esta lista está vacía.'));
+  }else if(view==='pl'){
+    if(!cache.pl){btn('Conectar mi cuenta de YouTube',loadLists);bar.append(el('p','hint','Mezclador solo puede ver tus listas. No puede cambiar ni borrar nada.'))}
+    else{bar.append(el('b','','Tus listas'));btn('Actualizar',loadLists);
+      btn('Desconectar',()=>{if(token)google.accounts.oauth2.revoke(token,()=>{});token=null;cache={pl:null,items:{}};open_=null;try{localStorage.removeItem('mezclador-yt')}catch{}drawYt();say('Cuenta desconectada.')});
+      u.append(...cache.pl.map(p=>{const li=el('li'),b=el('button','pl',p.t);b.onclick=()=>{open_=p;drawYt();if(!cache.items[p.id])loadItems(p.id)};li.append(b);if(p.n!=null)li.append(el('small','',p.n+(p.n===1?' tema':' temas')));return li}))}
+  }
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{view=b.dataset.v;drawYt()});
+if(CLIENT_ID){const g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';g.async=true;document.head.append(g);
+  document.querySelector('#add+.hint').textContent='Escribí un tema o artista para buscarlo, o pegá un link de YouTube.'}
+drawLib();drawYt();
 
 /* ---------- instalar ---------- */
 let inst=null;
@@ -312,7 +397,7 @@ window.onYouTubeIframeAPIReady=()=>decks.forEach(d=>{
       if(importing?.d===d)return endImport(null);
       const c=e.data,t=track(d.id);
       if([100,101,150].includes(c)){
-        if(t){t.bad=true;save();drawLib()}
+        if(t){t.bad=true;save();drawLib();drawYt()}
         say(`«${name(d.id)}» no se puede usar fuera de YouTube. Probá con otra versión.`,9000);
         if(fade||seq)stopMix();d.id=null;d.state=-1;d.q('.title').textContent='Vacía';
         if(d.queue.length||auto)advance(d);
