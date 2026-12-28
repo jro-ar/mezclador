@@ -67,7 +67,14 @@ footer{background:#3b2f47;padding:8px 14px 12px}
 #auto[aria-pressed=true]{background:var(--B);color:#1b1320;font-weight:700}
 #msg{min-height:20px;text-align:center;font-size:14px;margin-bottom:2px}
 @media(min-width:641px) and (max-height:900px){.video{aspect-ratio:auto;height:max(200px,calc(100dvh - 480px))}.time{margin-top:-6px}#msg:empty{min-height:0}footer{padding:4px 14px 8px}#xf{height:34px}main{padding-top:8px}}
-@media(max-width:640px){#decks{grid-template-columns:minmax(0,1fr)}.video{aspect-ratio:auto;height:200px}}
+/* En el celular el video va al mínimo que permite YouTube (200x200): con menos tamaño, YouTube manda menos calidad y se gastan menos datos */
+@media(max-width:640px){#decks{grid-template-columns:minmax(0,1fr)}
+.deck{display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:10px;padding:10px}
+.deck>*{grid-column:1/-1}.deck>.head{order:-3}
+.deck>.video{grid-column:1;order:-2;aspect-ratio:auto;width:200px;height:200px}
+.deck>.main{grid-column:2;order:-1;flex-direction:column;flex-wrap:nowrap;margin:0;align-items:stretch}
+.deck>.main>button{padding:0 4px;min-width:0}
+#ctl{flex-wrap:nowrap}#ctl button{padding:0 10px}#mix{flex:1 1 0}}
 </style>
 </head>
 <body>
@@ -108,7 +115,7 @@ const decks=[0,1].map(i=>{
 <div class="video"><div id="yt${i}"></div></div>
 <input class="pos" type="range" min="0" max="1000" value="0" aria-label="Posición en ${N[i]}">
 <div class="time"><span class="cur">0:00</span><span class="rem">-0:00</span></div>
-<div class="row"><button class="play">Play</button><button class="back">−10 s</button><button class="fwd">+10 s</button></div>
+<div class="row main"><button class="play">Play</button><button class="back">−10 s</button><button class="fwd">+10 s</button></div>
 <div class="row"><button class="mark">Marcar punto</button><button class="go" disabled>Ir al punto</button></div>
 <label class="sl">Volumen<input class="vol" type="range" min="0" max="100" value="100"></label>
 <div class="row"><button class="tap">Marcar ritmo</button><select class="rate" aria-label="Velocidad de ${N[i]}"><option value="1">1x</option></select></div>
@@ -337,12 +344,13 @@ const loadLists=()=>job('Buscando tus listas…',async()=>{
 const loadItems=id=>job('Abriendo la lista…',async()=>{
   const l=await all('playlistItems',{part:'snippet',playlistId:id},500);
   cache.items[id]=l.filter(i=>i.snippet.videoOwnerChannelTitle).map(i=>song(i.snippet.resourceId.videoId,i.snippet.title,i.snippet.videoOwnerChannelTitle));saveYt()});
-function song(id,t,ch){t=plain(t);ch=plain(ch);return{id,title:/ - Topic$/.test(ch)?`${ch.slice(0,-8)} - ${t}`:t}}
+function song(id,t,ch){t=plain(t);ch=plain(ch);const au=/ - Topic$/.test(ch);return{id,title:au?`${ch.slice(0,-8)} - ${t}`:t,...(au&&{au})}}
 function search(text){view='q';found={text,l:[]};drawYt();
   job('Buscando…',async()=>{const j=await api('search',{part:'snippet',type:'video',videoEmbeddable:'true',videoCategoryId:'10',maxResults:25,q:text});
-    found={text,l:j.items.map(i=>song(i.id.videoId,i.snippet.title,i.snippet.channelTitle))}})}
+    found={text,l:j.items.map(i=>song(i.id.videoId,i.snippet.title,i.snippet.channelTitle)).sort((a,b)=>(b.au?1:0)-(a.au?1:0))}})}
 function keep(t){if(!track(t.id)){store.lib.push({id:t.id,title:t.title});save();drawLib()}}
 function ytRow(t){const li=el('li');li.append(el('span','t',t.title));
+  if(t.au)li.append(el('small','','Liviano'));
   if(track(t.id)?.bad)li.append(el('small','','No deja mezclarlo'));
   else decks.forEach(d=>{const b=el('button',N[d.i].toLowerCase(),N[d.i]);b.setAttribute('aria-label',`Mandar a la bandeja ${N[d.i]}`);b.onclick=()=>{keep(t);send(d,t.id)};li.append(b)});return li}
 function drawYt(){
