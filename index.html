@@ -5,89 +5,129 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#231c2b">
+<meta name="theme-color" content="#17121d">
 <title>Mezclador</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <style>
-:root{--bg:#231c2b;--panel:#31273b;--line:#574763;--ink:#fbf3ee;--dim:#c9b9cc;--A:#ff8a5c;--B:#6fd6c6;color-scheme:dark}
+:root{--ink:#fff;--dim:#d9d3de;--line:rgba(255,255,255,.18);--btn:rgba(255,255,255,.13);--glass:rgba(20,15,27,.5);--A:#ff9a70;--B:#76e0cf;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+body{background:#17121d;color:var(--ink);font:16px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+
+/* fondo: tapa nítida arriba que se disuelve en luz de sus propios colores */
+#scene{position:fixed;inset:0;overflow:hidden;z-index:-1;background:#17121d}
+.lay,.lay>*{position:absolute;inset:0}
+.lay{transition:opacity .25s linear}
+.lay>*{background-size:cover;background-position:center;opacity:0;transition:opacity .8s}
+.lay.on>*{opacity:1}
+.lay>.glow{inset:-15%;filter:blur(48px) saturate(1.7)}
+.lay>.pic{bottom:28%;-webkit-mask:linear-gradient(#000 45%,transparent);mask:linear-gradient(#000 45%,transparent)}
+.lay.play>.glow{animation:breathe var(--beat,5s) ease-in-out infinite}
+@keyframes breathe{50%{opacity:.72}}
+#idle{position:absolute;inset:0;background:radial-gradient(90% 55% at 0 15%,rgba(255,138,92,.55),transparent),radial-gradient(90% 55% at 100% 75%,rgba(111,214,198,.42),transparent)}
+#veil{position:absolute;inset:0;background:linear-gradient(rgba(16,11,22,.2),rgba(16,11,22,.64) 24%,rgba(16,11,22,.66))}
+
 main{flex:1;overflow-y:auto;padding:12px}
 .wrap{max-width:1240px;margin:auto}
+.glass,.deck,footer,.pill{background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5)}
 button,input,select{font:inherit;color:inherit}
-button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--btn);cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--c,var(--ink))}
-#decks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-.deck{--c:var(--A);background:var(--panel);border-radius:14px;padding:12px;border-top:6px solid var(--c)}
+select{min-height:44px;background:var(--btn);border:1px solid var(--line);border-radius:14px;padding:0 8px}
+option{background:#231c2b;color:#fff}
+
+/* lo que suena: lo más grande de la pantalla */
+#hero{min-height:clamp(170px,27dvh,300px);display:flex;flex-direction:column;justify-content:flex-end;padding:8px 6px 16px;text-shadow:0 1px 14px rgba(0,0,0,.65)}
+#hero .on{font-weight:600;font-size:15px}
+#hero h1{font-size:clamp(30px,8.5vw,54px);line-height:1.04;letter-spacing:-.025em;font-weight:800;margin:4px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;padding-bottom:.08em}
+#hero .by{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;text-shadow:none}
+.pill{border-radius:99px;padding:6px 14px;font-size:15px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#left{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;padding-block:3px}
+
+#decks{display:grid;gap:12px}
+.deck{--c:var(--A);border-radius:24px;padding:12px;display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:12px;transition:border-color .4s,box-shadow .4s}
 .deck.B{--c:var(--B)}
+.deck.live{border-color:var(--c);box-shadow:0 0 34px -6px var(--c)}
+.deck>*{grid-column:1/-1}
 .head{display:flex;gap:10px;align-items:center;margin-bottom:8px}
-.head b{font-size:26px;line-height:1;color:var(--c)}
+.head b{font-size:24px;line-height:1;color:var(--c)}
 .title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.video{aspect-ratio:16/9;min-height:200px;width:100%;background:#120d17;border-radius:6px;overflow:hidden}
+.deck:not(.live) .title{color:var(--dim);font-weight:500}
+/* 200x200 es el mínimo que permite YouTube; nada puede ir encima del video */
+.deck>.head{grid-row:1}
+.deck>.video{grid-row:2;grid-column:1;width:200px;height:200px;background:#0c0910;border-radius:12px;overflow:hidden}
 .video iframe{display:block;width:100%;height:100%;border:0}
-.time{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:var(--dim);font-size:14px}
+.deck>.main{grid-row:2;grid-column:2;display:flex;flex-flow:column nowrap;align-items:stretch;gap:8px;margin:0}
+.main>button{flex:1;padding:0 4px}
+.play{background:color-mix(in srgb,var(--c) 28%,transparent);border-color:var(--c);font-weight:700;font-size:18px}
+.live .play{background:var(--c);color:#1b1320}
+.pos{margin-top:4px!important}
+.time{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:var(--dim);font-size:14px;margin-top:-6px}
 .row{display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap}
-.row>button{flex:1 1 auto;background:var(--bg)}
-.play{background:var(--c)!important;color:#1b1320;font-weight:700;border-color:transparent;min-width:110px}
+.row>button{flex:1 1 auto}
+summary{min-height:40px;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:14px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:7px;height:7px;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);margin-left:10px}
+details[open]>summary::after{transform:rotate(225deg) translate(-2px,-2px)}
 label.sl{display:grid;grid-template-columns:70px 1fr;align-items:center;font-size:14px;color:var(--dim);margin-top:4px}
-select{min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:0 8px}
-.queue{margin:10px 0 0;padding:0;list-style:none;font-size:14px}
-.queue li,#lib li{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:4px 0}
-.queue span,#lib .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#add{display:flex;gap:8px;margin:18px 0 6px}
-#add input{flex:1;min-height:48px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 12px}
-#add button{background:var(--ink);color:#1b1320;font-weight:700}
-h2{font-size:20px;margin:18px 0 6px}
+.queue{margin:0;padding:0;list-style:none;font-size:14px}
+.queue li,#lib li,#yt li{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:5px 0}
+.queue span,#lib .t,#yt .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.glass{border-radius:24px;padding:14px;margin-top:12px}
+#add{display:flex;gap:8px;margin:0 0 6px}
+#add input{flex:1;min-height:48px;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:14px;padding:0 14px}
+#add input::placeholder{color:var(--dim)}
+#add button{font-weight:700}
+h2{font-size:20px;margin:16px 0 6px}
 .hint{color:var(--dim);font-size:14px;margin:4px 0}
-#lib{list-style:none;margin:0;padding:0}
-#inst{display:block;width:100%;margin-bottom:12px;background:var(--ink);color:#1b1320;font-weight:700}
-#tabs{display:flex;gap:8px;margin:18px 0 8px}
-#tabs button{flex:1}#tabs button[aria-pressed=true]{background:var(--ink);color:#1b1320;font-weight:700}
-#yt{list-style:none;margin:0;padding:0}
-#yt li{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:4px 0}
-#yt .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tabs{display:flex;gap:8px;margin:14px 0 8px}
+#tabs button{flex:1;padding:0 6px}
+#tabs button[aria-pressed=true]{background:rgba(255,255,255,.88);color:#1b1320;font-weight:700}
+#lib,#yt{list-style:none;margin:0;padding:0}
 #yt .pl{flex:1;text-align:left;background:none;border:0;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#yt small{color:var(--dim);white-space:nowrap}
+#lib small,#yt small{color:var(--dim);white-space:nowrap}
 #ytbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
 #ytbar b{flex:1 1 140px}
 #lib .bad{text-decoration:line-through;color:var(--dim)}
-#lib small{color:var(--dim);white-space:nowrap}
+#inst{display:block;margin:0 0 0 auto;border-radius:99px;background:var(--glass);font-size:14px}
 .a{color:var(--A);font-weight:800}.b{color:var(--B);font-weight:800}
-.x{background:none!important;border:0;color:var(--dim);flex:none!important}
-footer{background:#3b2f47;padding:8px 14px 12px}
+.x{background:none!important;border:0;color:var(--dim);flex:none!important;padding:0 6px}
+
+footer{border-width:1px 0 0;border-radius:24px 24px 0 0;padding:8px 14px 12px}
 #xfrow{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;font-size:24px}
-#xf{height:44px}
-#ctl{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
-#mix{background:var(--ink);color:#1b1320;font-weight:700;flex:1 1 150px;max-width:340px}
+#xf{height:42px}
+#ctl{display:flex;gap:8px;align-items:center;justify-content:center}
+#ctl button{padding:0 12px}
+#mix{background:#fff;color:#1b1320;font-weight:700;flex:1 1 0;max-width:340px;min-height:48px}
 #auto[aria-pressed=true]{background:var(--B);color:#1b1320;font-weight:700}
-#msg{min-height:20px;text-align:center;font-size:14px;margin-bottom:2px}
-@media(min-width:641px) and (max-height:900px){.video{aspect-ratio:auto;height:max(200px,calc(100dvh - 480px))}.time{margin-top:-6px}#msg:empty{min-height:0}footer{padding:4px 14px 8px}#xf{height:34px}main{padding-top:8px}}
-/* En el celular el video va al mínimo que permite YouTube (200x200). La calidad la decide YouTube; la app no puede fijarla */
-@media(max-width:640px){#decks{grid-template-columns:minmax(0,1fr)}
-.deck{display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:10px;padding:10px}
-.deck>*{grid-column:1/-1}.deck>.head{order:-3}
-.deck>.video{grid-column:1;order:-2;aspect-ratio:auto;width:200px;height:200px}
-.deck>.main{grid-column:2;order:-1;flex-direction:column;flex-wrap:nowrap;margin:0;align-items:stretch}
-.deck>.main>button{padding:0 4px;min-width:0}
-#ctl{flex-wrap:nowrap}#ctl button{padding:0 10px}#mix{flex:1 1 0}}
+#msg{text-align:center;font-size:14px;margin-bottom:2px}
+@media(min-width:860px){#decks{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#hero{min-height:clamp(150px,24dvh,300px)}}
+@media(min-width:1100px){.deck{grid-template-columns:356px minmax(0,1fr)}.deck>.video{width:356px}}
+@media(min-width:1300px) and (min-height:900px){.deck{grid-template-columns:426px minmax(0,1fr)}.deck>.video{width:426px;height:240px}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+@media(prefers-reduced-transparency:reduce){:root{--glass:#231c2b;--btn:#3b3146}}
 </style>
 </head>
 <body>
+<div id="scene" aria-hidden="true"><div id="idle"></div><div class="lay"><div class="glow"></div><div class="pic"></div></div><div class="lay"><div class="glow"></div><div class="pic"></div></div><div id="veil"></div></div>
 <main><div class="wrap">
 <button id="inst" hidden>Instalar Mezclador como app</button>
+<section id="hero"><div class="on" id="now"></div><h1 id="song">Mezclador</h1><div class="by" id="by"></div><div id="pills"><span class="pill" id="left" hidden></span><span class="pill" id="bpm" hidden></span><span class="pill" id="next" hidden></span></div></section>
 <div id="decks"></div>
-<form id="add"><input id="q" autocomplete="off" aria-label="Link o búsqueda" placeholder="Pegá un link o escribí un tema"><button>Agregar</button></form>
+<section class="glass" aria-label="Elegir temas"><form id="add"><input id="q" autocomplete="off" aria-label="Link o búsqueda" placeholder="Pegá un link o escribí un tema"><button>Agregar</button></form>
 <p class="hint">Sirve el link de un tema o de una lista tuya (pública u oculta, no privada). Si escribís un nombre, se abre la búsqueda en YouTube para copiar el link.</p>
 <h2 id="h2">Mis temas</h2>
 <div id="tabs" hidden><button data-v="lib">Mis temas</button><button data-v="pl">Mis listas</button><button data-v="q">Buscar</button></div>
 <div id="ytbox" hidden><div id="ytbar"></div><ul id="yt"></ul></div>
 <ul id="lib"></ul>
 <p class="hint" id="empty">Todavía no hay temas. Agregá el primero arriba y mandalo a la bandeja A o B.</p>
+</section>
 </div></main>
 <footer><div class="wrap">
 <div id="msg" role="status"></div>
@@ -116,13 +156,42 @@ const decks=[0,1].map(i=>{
 <input class="pos" type="range" min="0" max="1000" value="0" aria-label="Posición en ${N[i]}">
 <div class="time"><span class="cur">0:00</span><span class="rem">-0:00</span></div>
 <div class="row main"><button class="play">Play</button><button class="back">−10 s</button><button class="fwd">+10 s</button></div>
-<div class="row"><button class="mark">Marcar punto</button><button class="go" disabled>Ir al punto</button></div>
+<details><summary>Más controles</summary><div class="row"><button class="mark">Marcar punto</button><button class="go" disabled>Ir al punto</button></div>
 <label class="sl">Volumen<input class="vol" type="range" min="0" max="100" value="100"></label>
-<div class="row"><button class="tap">Marcar ritmo</button><select class="rate" aria-label="Velocidad de ${N[i]}"><option value="1">1x</option></select></div>
+<div class="row"><button class="tap">Marcar ritmo</button><select class="rate" aria-label="Velocidad de ${N[i]}"><option value="1">1x</option></select></div></details>
 <ul class="queue"></ul>`;
   $('#decks').append(r);
   return{i,r,p:null,ready:false,id:null,state:-1,queue:[],vol:1,gain:1,drag:false,taps:[],sent:-1,want:null,q:s=>r.querySelector(s)};
 });
+/* ---------- escena: tapa, luz y datos ---------- */
+const lays=[...document.querySelectorAll('.lay')];
+const cheap=()=>navigator.connection?.saveData||navigator.connection?.type==='cellular';
+function cover(d){
+  const L=lays[d.i],id=d.id;if(L.dataset.id===(id||''))return;L.dataset.id=id||'';
+  if(!id)return L.classList.remove('on');
+  const base='https://i.ytimg.com/vi/'+encodeURIComponent(id)+'/';
+  const put=u=>{if(d.id!==id)return;for(const e of L.children)e.style.backgroundImage=`url("${e.className==='glow'?base+'mqdefault.jpg':u}")`;L.classList.add('on')};
+  if(cheap())return put(base+'mqdefault.jpg');
+  const im=new Image();im.onload=()=>put(im.naturalWidth>320?im.src:base+'mqdefault.jpg');im.onerror=()=>put(base+'mqdefault.jpg');im.src=base+'maxresdefault.jpg';
+}
+/* «Artista - Tema | extras (Official Video)» → tema grande, artista chico */
+function split(t){
+  t=t.replace(/\s*[|｜].*$/,'').replace(/\s*[([][^)\]]*(official|oficial|video|audio|lyric|letra|visualizer|remaster)[^)\]]*[)\]]/gi,'').trim()||t;
+  const k=t.search(/\s[-–—]\s/);return k>0?[t.slice(k+3).trim(),t.slice(0,k).trim()]:[t,''];
+}
+const put=(q,t)=>{const e=$(q);if(e.textContent!==t)e.textContent=t;return e};
+function scene(){
+  const l=decks[xf<.5?0:1],o=decks[1-l.i];
+  decks.forEach((d,i)=>{cover(d);d.r.classList.toggle('live',d===l&&!!d.id);
+    lays[i].classList.toggle('play',d.state===1);const b=track(d.id)?.bpm;lays[i].style.setProperty('--beat',b?(240/b).toFixed(2)+'s':'5s')});
+  lays[0].style.opacity=1;lays[1].style.opacity=decks[0].id?xf:(decks[1].id?Math.max(xf,.35):0);
+  const [song,by]=l.id?split(name(l.id)):['Mezclador','Elegí un tema para empezar'];
+  put('#song',song);put('#by',by);
+  put('#now',l.id?(playing(l)?'Sonando en ':'Listo en ')+N[l.i]:'').className='on '+N[l.i].toLowerCase();
+  const b=track(l.id)?.bpm;put('#bpm',b?b+' BPM':'').hidden=!b;
+  const n=o.id||l.queue[0];put('#next',n?`${o.id?'En '+N[o.i]:'Sigue'}: ${split(name(n))[0]}`:'').hidden=!n;
+  $('#left').hidden=!l.id;
+}
 const playing=d=>d.state===1||d.state===3;
 let view='lib',xf=0,fade=null,auto=false,seq=null,importing=null;
 
@@ -134,7 +203,7 @@ function applyVol(){
     if(v!==d.sent){d.p.setVolume(v);d.sent=v}
   }
 }
-function setX(v){xf=Math.min(1,Math.max(0,v));$('#xf').value=Math.round(xf*1000);applyVol();
+function setX(v){xf=Math.min(1,Math.max(0,v));$('#xf').value=Math.round(xf*1000);applyVol();scene();
   if(!fade&&!seq)$('#mix').textContent='Mezclar a '+(xf<.5?'B':'A')}
 function load(d,id,play=false){
   d.id=id;d.want=null;d.cue=track(id)?.cue??null;d.q('.title').textContent=name(id);d.q('.go').disabled=d.cue==null;
@@ -157,6 +226,7 @@ function advance(d){
   drawDeck(d);
 }
 function drawDeck(d){
+  scene();
   d.q('.play').textContent=playing(d)?'Pausa':'Play';
   const u=d.q('.queue');u.replaceChildren();
   d.queue.forEach((id,n)=>{const li=el('li');li.append(el('span','',(n?'':'Sigue: ')+name(id)));
@@ -184,7 +254,7 @@ for(const d of decks){
     if(!d.id)return;const n=performance.now();if(n-(d.taps.at(-1)||0)>2000)d.taps=[];d.taps.push(n);
     if(d.taps.length<4){q('.tap').textContent='Seguí tocando al ritmo…';return}
     const a=d.taps.slice(-12),b=Math.round(60000*(a.length-1)/(a.at(-1)-a[0])),t=track(d.id);
-    if(t){t.bpm=b;save();drawLib()}q('.tap').textContent=`Ritmo: ${b} BPM`};
+    if(t){t.bpm=b;save();drawLib();scene()}q('.tap').textContent=`Ritmo: ${b} BPM`};
 }
 
 /* ---------- mezcla ---------- */
@@ -229,6 +299,7 @@ function tick(){
     const D=d.p.getDuration?.()||0,t=d.p.getCurrentTime?.()||0;
     if(!d.drag){d.q('.pos').value=D?t/D*1000:0;d.q('.cur').textContent=fmt(t)}
     d.q('.rem').textContent='-'+fmt(D-t);
+    if(d.i===(xf<.5?0:1))put('#left','-'+fmt(D-t));
   }
   if(auto&&!fade&&!seq){
     const live=decks[xf<.5?0:1],o=decks[1-live.i];
@@ -378,7 +449,7 @@ function drawYt(){
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{view=b.dataset.v;drawYt()});
 if(CLIENT_ID){const g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';g.async=true;document.head.append(g);
   document.querySelector('#add+.hint').textContent='Escribí un tema o artista para buscarlo, o pegá un link de YouTube.'}
-drawLib();drawYt();
+drawLib();drawYt();scene();
 
 /* ---------- instalar ---------- */
 let inst=null;
