@@ -435,7 +435,8 @@ const discTitle=x=>`${x.disc.by[0]} - ${x.disc.song}`;
 /* reconoce cuáles ya son «solo tema» (gasta 1 de las 10.000 unidades diarias cada 50 temas) */
 async function mark(l){try{const d=await details(l.filter(t=>!t.au).map(t=>t.id));for(const t of l){const x=d[t.id];if(x?.disc){t.au=true;t.title=discTitle(x)}}}catch{}}
 const norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,' y ').replace(/[^\p{L}\p{N}]+/gu,'');
-const core=t=>norm(t.replace(/[([]\s*(feat|ft|con|with)\b[^)\]]*[)\]]/gi,'').replace(/\s(feat|ft)\.?\s.*$/i,'').replace(/\s*[([][^)\]]*(remaster|official|oficial|video|audio|lyric|letra|visualizer|\bhd\b|\b4k\b)[^)\]]*[)\]]/gi,'').replace(/\s-\s[^-]*remaster[^-]*$/i,'').replace(/["“”'’]/g,''));
+const core=t=>norm(t.replace(/[([]\s*(feat|featuring|ft|con|with)\b[^)\]]*[)\]]/gi,'').replace(/\s(feat|featuring|ft)\.?\s.*$/i,'').replace(/\s*[([][^)\]]*(remaster|official|oficial|video|audio|lyric|letra|visualizer|\bhd\b|\b4k\b)[^)\]]*[)\]]/gi,'').replace(/\s-\s[^-]*remaster[^-]*$/i,'').replace(/["“”'’]/g,'').trim().replace(/^(el|la|los|las|the)\s+(?=\S)/i,''));
+const guest=t=>/\b(feat|featuring|ft)\b/i.test(t);
 /* en vivo, remix, acústico, etc.: tienen que coincidir, si no es otra versión */
 const kind=t=>[/\b(live|en vivo|ao vivo|unplugged|en directo)\b/i,/\b(remix|mix|rmx)\b/i,/ac[uú]stic|acoustic/i,/karaoke|instrumental/i,/cover|tribut/i,/sped up|slowed|nightcore|8d/i].map(r=>+r.test(t)).join('');
 const chName=c=>norm((c||'').replace(/ - Topic$/,'').replace(/vevo$/i,'').replace(/\b(oficial|official|tv|music|channel|canal)\b/gi,''));
@@ -455,7 +456,7 @@ function findDisc(id){ // devuelve el id de la versión «solo tema», o null
     const[song,by]=split(o.title);
     const j=await api('search',{part:'snippet',type:'video',videoEmbeddable:'true',maxResults:25,q:`${by||o.ch.replace(/ - Topic$|VEVO$/i,'')} ${song} "Provided to YouTube by"`});
     const d=await details((j.items||[]).map(i=>i.id.videoId).filter(x=>x!==id));
-    const best=Object.entries(d).filter(([,x])=>same(x,o)).sort(([,a],[,b])=>Math.abs(a.secs-o.secs)-Math.abs(b.secs-o.secs))[0];
+    const best=Object.entries(d).filter(([,x])=>same(x,o)).sort(([,a],[,b])=>(guest(b.disc.song)===guest(o.title))-(guest(a.disc.song)===guest(o.title))||Math.abs(a.secs-o.secs)-Math.abs(b.secs-o.secs))[0];
     store.alt[id]=best?best[0]:0;
     if(best){const n={id:best[0],title:discTitle(best[1]),au:true},k=store.lib.findIndex(t=>t.id===id);
       const old=store.lib[k];if(track(n.id)){if(k>=0)store.lib.splice(k,1)}else if(k>=0)store.lib[k]={...n,...(old.bpm&&{bpm:old.bpm})};else store.lib.push(n)}
