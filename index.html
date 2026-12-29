@@ -139,8 +139,8 @@ footer{border-width:1px 0 0;border-radius:24px 24px 0 0;padding:8px 14px 12px}
 <script>
 'use strict';
 const $=s=>document.querySelector(s), N=['A','B'];
-let store={lib:[],secs:'10'};
-try{const s=JSON.parse(localStorage.getItem('mezclador')||'null');if(s&&Array.isArray(s.lib))store={...store,...s}}catch{}
+let store={lib:[],secs:'10',alt:{}};
+try{const s=JSON.parse(localStorage.getItem('mezclador')||'null');if(s&&Array.isArray(s.lib))store={...store,...s};store.alt||={}}catch{}
 const save=()=>{try{localStorage.setItem('mezclador',JSON.stringify(store))}catch{}};
 const track=id=>store.lib.find(t=>t.id===id);
 const name=id=>track(id)?.title||'Tema de YouTube';
@@ -176,7 +176,7 @@ function cover(d){
 }
 /* «Artista - Tema | extras (Official Video)» → tema grande, artista chico */
 function split(t){
-  t=t.replace(/\s*[|｜].*$/,'').replace(/\s*[([][^)\]]*(official|oficial|video|audio|lyric|letra|visualizer|remaster)[^)\]]*[)\]]/gi,'').trim()||t;
+  t=(t||'').replace(/\s*[|｜].*$/,'').replace(/\s*[([][^)\]]*(official|oficial|video|audio|lyric|letra|visualizer|remaster)[^)\]]*[)\]]/gi,'').trim()||t;
   const k=t.search(/\s[-–—]\s/);return k>0?[t.slice(k+3).trim(),t.slice(0,k).trim()]:[t,''];
 }
 const put=(q,t)=>{const e=$(q);if(e.textContent!==t)e.textContent=t;return e};
@@ -209,7 +209,7 @@ function load(d,id,play=false){
   d.id=id;d.want=null;d.cue=track(id)?.cue??null;d.q('.title').textContent=name(id);d.q('.go').disabled=d.cue==null;
   d.state=-1;d.sent=-1;d.taps=[];showBpm(d);
   if(!d.ready){d.want=id;return}
-  d.p[play?'loadVideoById':'cueVideoById']({videoId:id});applyVol();drawDeck(d);
+  d.p[play?'loadVideoById':'cueVideoById']({videoId:id});applyVol();drawDeck(d);if(!play)goLight(d);
 }
 function send(d,id){
   if(importing?.d===d)return say('Esperá un segundo, estoy leyendo la lista.');
@@ -217,7 +217,7 @@ function send(d,id){
   else load(d,id);
 }
 function advance(d){
-  let id=d.queue.shift();
+  let id=d.queue.shift();if(store.alt[id])id=store.alt[id];
   if(!id&&auto){
     const ok=store.lib.filter(t=>!t.bad),o=decks[1-d.i];
     if(ok.length){const base=ok.findIndex(t=>t.id===(o.id||d.id));id=ok[(base+1)%ok.length].id;if(id===d.id&&ok.length>2)id=ok[(base+2)%ok.length].id}
@@ -337,7 +337,7 @@ async function title(t){
   const link='https://www.youtube.com/watch?v='+t.id;
   for(const u of['https://www.youtube.com/oembed?format=json&url=','https://noembed.com/embed?url=']){
     try{const j=await(await fetch(u+encodeURIComponent(link))).json();
-      if(j.title){setTitle(t,j.title);return}}catch{}
+      if(j.title){if(/ - Topic$/.test(j.author_name||'')){t.au=true;j.title=`${j.author_name.slice(0,-8)} - ${j.title}`}setTitle(t,j.title);return}}catch{}
   }
 }
 function setTitle(t,s){t.title=s;save();drawLib();for(const d of decks){if(d.id===t.id)d.q('.title').textContent=s;drawDeck(d)}}
@@ -371,6 +371,7 @@ function drawLib(){
   $('#lib').replaceChildren(...store.lib.map(t=>{
     const li=el('li'),s=el('span','t'+(t.bad?' bad':''),t.title||'Tema de YouTube');li.append(s);
     if(t.bpm)li.append(el('small','',t.bpm+' BPM'));
+    else if(t.au)li.append(el('small','','Solo tema'));
     if(t.bad)li.append(el('small','','No deja mezclarlo'));
     else decks.forEach(d=>{const b=el('button',N[d.i].toLowerCase(),N[d.i]);b.setAttribute('aria-label',`Mandar a la bandeja ${N[d.i]}`);b.onclick=()=>send(d,t.id);li.append(b)});
     const x=el('button','x','Quitar');x.onclick=()=>{store.lib=store.lib.filter(o=>o!==t);save();drawLib()};li.append(x);return li}));
@@ -414,16 +415,77 @@ const loadLists=()=>job('Buscando tus listas…',async()=>{
   cache.pl=[{id:'LL',t:'Me gusta'},...l.map(p=>({id:p.id,t:p.snippet.title,n:p.contentDetails.itemCount}))];saveYt()});
 const loadItems=id=>job('Abriendo la lista…',async()=>{
   const l=await all('playlistItems',{part:'snippet',playlistId:id},500);
-  cache.items[id]=l.filter(i=>i.snippet.videoOwnerChannelTitle).map(i=>song(i.snippet.resourceId.videoId,i.snippet.title,i.snippet.videoOwnerChannelTitle));saveYt()});
-function song(id,t,ch){t=plain(t);ch=plain(ch);const au=/ - Topic$/.test(ch);return{id,title:au?`${ch.slice(0,-8)} - ${t}`:t,...(au&&{au})}}
+  cache.items[id]=l.filter(i=>i.snippet.videoOwnerChannelTitle).map(i=>song(i.snippet.resourceId.videoId,i.snippet.title,i.snippet.videoOwnerChannelTitle));
+  await mark(cache.items[id]);saveYt()});
+function song(id,t,ch){t=plain(t);ch=plain(ch);const au=/ - Topic$/.test(ch);if(au)ch=ch.slice(0,-8);
+  return{id,title:au?`${ch} - ${t}`:t,ch,...(au&&{au})}}
+/* Versión de disco («solo tema», tapa quieta): YouTube la describe como
+   «Provided to YouTube by … / Tema · Artista · … / Álbum». Con esa línea se confirma tema y artista. */
+function disc(desc){
+  if(!/^Provided to YouTube by /.test(desc||''))return null;
+  const line=desc.split('\n').slice(1).find(x=>x.includes(' · '));if(!line)return null;
+  const[song,...by]=line.split(' · ');return{song:song.trim(),by};
+}
+const secsOf=d=>{const m=/^P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d||'');return m?(+m[1]||0)*86400+(+m[2]||0)*3600+(+m[3]||0)*60+(+m[4]||0):0};
+async function details(ids){const out={};
+  for(let i=0;i<ids.length;i+=50){const j=await api('videos',{part:'snippet,contentDetails,status',id:ids.slice(i,i+50).join(','),maxResults:50});
+    for(const v of j.items||[])out[v.id]={title:plain(v.snippet.title),ch:v.snippet.channelTitle,disc:disc(v.snippet.description),secs:secsOf(v.contentDetails.duration),ok:v.status?.embeddable!==false}}
+  return out}
+const discTitle=x=>`${x.disc.by[0]} - ${x.disc.song}`;
+/* reconoce cuáles ya son «solo tema» (gasta 1 de las 10.000 unidades diarias cada 50 temas) */
+async function mark(l){try{const d=await details(l.filter(t=>!t.au).map(t=>t.id));for(const t of l){const x=d[t.id];if(x?.disc){t.au=true;t.title=discTitle(x)}}}catch{}}
+const norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,' y ').replace(/[^\p{L}\p{N}]+/gu,'');
+const core=t=>norm(t.replace(/[([]\s*(feat|ft|con|with)\b[^)\]]*[)\]]/gi,'').replace(/\s(feat|ft)\.?\s.*$/i,'').replace(/\s*[([][^)\]]*(remaster|official|oficial|video|audio|lyric|letra|visualizer|\bhd\b|\b4k\b)[^)\]]*[)\]]/gi,'').replace(/\s-\s[^-]*remaster[^-]*$/i,'').replace(/["“”'’]/g,''));
+/* en vivo, remix, acústico, etc.: tienen que coincidir, si no es otra versión */
+const kind=t=>[/\b(live|en vivo|ao vivo|unplugged|en directo)\b/i,/\b(remix|mix|rmx)\b/i,/ac[uú]stic|acoustic/i,/karaoke|instrumental/i,/cover|tribut/i,/sped up|slowed|nightcore|8d/i].map(r=>+r.test(t)).join('');
+const chName=c=>norm((c||'').replace(/ - Topic$/,'').replace(/vevo$/i,'').replace(/\b(oficial|official|tv|music|channel|canal)\b/gi,''));
+function same(x,o){ // x: versión de disco; o: el tema original
+  if(!x.disc||!x.ok)return false;
+  const[song,by]=split(o.title),want=core(song),art=[norm(by),chName(o.ch)].filter(a=>a.length>2),has=x.disc.by.map(norm).filter(a=>a.length>1);
+  return want.length>1&&core(x.disc.song)===want&&kind(x.disc.song+' '+x.title)===kind(o.title)
+    &&has.some(h=>art.some(a=>a===h||(h.length>3&&a.includes(h))||(a.length>3&&h.includes(a))))
+    &&(!o.secs||!x.secs||Math.abs(x.secs-o.secs)<=100);
+}
+const looking=new Map();
+function findDisc(id){ // devuelve el id de la versión «solo tema», o null
+  if(id in store.alt)return Promise.resolve(store.alt[id]||null);
+  if(!looking.has(id))looking.set(id,(async()=>{
+    const o=(await details([id]))[id];if(!o)return null;
+    if(o.disc){const t=track(id);if(t){t.au=true;t.title=discTitle(o)}store.alt[id]=0;save();drawLib();return null}
+    const[song,by]=split(o.title);
+    const j=await api('search',{part:'snippet',type:'video',videoEmbeddable:'true',maxResults:25,q:`${by||o.ch.replace(/ - Topic$|VEVO$/i,'')} ${song} "Provided to YouTube by"`});
+    const d=await details((j.items||[]).map(i=>i.id.videoId).filter(x=>x!==id));
+    const best=Object.entries(d).filter(([,x])=>same(x,o)).sort(([,a],[,b])=>Math.abs(a.secs-o.secs)-Math.abs(b.secs-o.secs))[0];
+    store.alt[id]=best?best[0]:0;
+    if(best){const n={id:best[0],title:discTitle(best[1]),au:true},k=store.lib.findIndex(t=>t.id===id);
+      const old=store.lib[k];if(track(n.id)){if(k>=0)store.lib.splice(k,1)}else if(k>=0)store.lib[k]={...n,...(old.bpm&&{bpm:old.bpm})};else store.lib.push(n)}
+    save();drawLib();return best?best[0]:null;
+  })().finally(()=>looking.delete(id)));
+  return looking.get(id);
+}
+/* cambia el videoclip por la versión «solo tema» mientras la bandeja está quieta; si algo falla, queda el original */
+async function goLight(d){
+  const id=d.id;if(!CLIENT_ID||!id||track(id)?.au||d.noLight===id)return;
+  if(!(id in store.alt)&&!(token&&Date.now()<tokenEnd))return;
+  try{const n=await findDisc(id);
+    if(n&&d.id===id&&!playing(d)&&d.state!==2&&!(fade&&(fade.to===d||fade.from===d))&&!(seq&&(seq.to===d||seq.from===d))){load(d,n);say('Cargado en versión solo tema, sin videoclip.')}
+  }catch{}
+}
 function search(text){view='q';found={text,l:[]};drawYt();
   job('Buscando…',async()=>{const j=await api('search',{part:'snippet',type:'video',videoEmbeddable:'true',videoCategoryId:'10',maxResults:25,q:text});
-    found={text,l:j.items.map(i=>song(i.id.videoId,i.snippet.title,i.snippet.channelTitle)).sort((a,b)=>(b.au?1:0)-(a.au?1:0))}})}
-function keep(t){if(!track(t.id)){store.lib.push({id:t.id,title:t.title});save();drawLib()}}
+    const l=j.items.map(i=>song(i.id.videoId,i.snippet.title,i.snippet.channelTitle));await mark(l);
+    found={text,l:l.sort((a,b)=>(b.au?1:0)-(a.au?1:0))}})}
+function keep(t){if(!track(t.id)){store.lib.push({id:t.id,title:t.title,...(t.au&&{au:true})});save();drawLib()}}
+/* al tocar un tema de la cuenta se renueva la conexión si hace falta (y si no hay música sonando) */
+async function pick(d,t){
+  const alt=store.alt[t.id];if(alt)return send(d,alt);
+  send(d,t.id);
+  if(!t.au&&!(token&&Date.now()<tokenEnd)&&!decks.some(playing))try{await connect();goLight(d)}catch{}
+}
 function ytRow(t){const li=el('li');li.append(el('span','t',t.title));
-  if(t.au)li.append(el('small','','Liviano'));
+  if(t.au)li.append(el('small','','Solo tema'));
   if(track(t.id)?.bad)li.append(el('small','','No deja mezclarlo'));
-  else decks.forEach(d=>{const b=el('button',N[d.i].toLowerCase(),N[d.i]);b.setAttribute('aria-label',`Mandar a la bandeja ${N[d.i]}`);b.onclick=()=>{keep(t);send(d,t.id)};li.append(b)});return li}
+  else decks.forEach(d=>{const b=el('button',N[d.i].toLowerCase(),N[d.i]);b.setAttribute('aria-label',`Mandar a la bandeja ${N[d.i]}`);b.onclick=()=>{keep(t);pick(d,t)};li.append(b)});return li}
 function drawYt(){
   const on=!!CLIENT_ID,bar=$('#ytbar'),u=$('#yt');$('#tabs').hidden=!on;$('#h2').hidden=on;
   if(!on)return;
@@ -436,7 +498,7 @@ function drawYt(){
     else{bar.append(el('b','',found.l.length||busy?`Resultados: ${found.text}`:`Sin resultados para ${found.text}`));u.append(...found.l.map(ytRow))}
   }else if(view==='pl'&&open_){
     const l=cache.items[open_.id];btn('Volver',()=>{open_=null;drawYt()});bar.append(el('b','',open_.t));
-    if(l?.length)btn('Agregar todos',()=>{const n=store.lib.length;l.forEach(t=>track(t.id)||store.lib.push({id:t.id,title:t.title}));save();drawLib();say(`${store.lib.length-n} temas agregados a Mis temas.`)});
+    if(l?.length)btn('Agregar todos',()=>{const n=store.lib.length;l.forEach(t=>track(t.id)||store.lib.push({id:t.id,title:t.title,...(t.au&&{au:true})}));save();drawLib();say(`${store.lib.length-n} temas agregados a Mis temas.`)});
     btn('Actualizar',()=>loadItems(open_.id));
     if(l)l.length?u.append(...l.map(ytRow)):bar.append(el('p','hint','Esta lista está vacía.'));
   }else if(view==='pl'){
@@ -475,6 +537,8 @@ window.onYouTubeIframeAPIReady=()=>decks.forEach(d=>{
     onError(e){
       if(importing?.d===d)return endImport(null);
       const c=e.data,t=track(d.id);
+      const from=Object.keys(store.alt).find(k=>store.alt[k]===d.id);
+      if([100,101,150].includes(c)&&from){const bad=d.id;store.alt[from]=0;const L=store.lib.find(t=>t.id===bad);if(L){L.id=from;delete L.au}save();drawLib();d.noLight=from;return load(d,from,!!fade&&fade.to===d)}
       if([100,101,150].includes(c)){
         if(t){t.bad=true;save();drawLib();drawYt()}
         say(`«${name(d.id)}» no se puede usar fuera de YouTube. Probá con otra versión.`,9000);
