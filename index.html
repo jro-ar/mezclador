@@ -211,10 +211,12 @@ function load(d,id,play=false){
   if(!d.ready){d.want=id;return}
   d.p[play?'loadVideoById':'cueVideoById']({videoId:id});applyVol();drawDeck(d);if(!play)goLight(d);
 }
+/* ocupada = se está escuchando o es parte de una mezcla en curso; en pausa o ya afuera, se reemplaza */
+const busyDeck=d=>[fade,seq].some(m=>m&&(m.to===d||m.from===d))||(playing(d)&&(d.i?xf:1-xf)>.02);
 function send(d,id){
   if(importing?.d===d)return say('Esperá un segundo, estoy leyendo la lista.');
-  if(d.id&&(playing(d)||d.queue.length||d.state===2)){d.queue.push(id);drawDeck(d);say(`Queda en espera en la bandeja ${N[d.i]}.`)}
-  else load(d,id);
+  if(d.id&&busyDeck(d)){d.queue.push(id);drawDeck(d);say(`La bandeja ${N[d.i]} está sonando: este tema queda en espera.`)}
+  else{load(d,id);say(`Listo en la bandeja ${N[d.i]}.`)}
 }
 function advance(d){
   let id=d.queue.shift();if(store.alt[id])id=store.alt[id];
