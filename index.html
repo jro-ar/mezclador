@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-v="20261231172756">
+<html lang="es" data-v="20261231174805">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -45,6 +45,8 @@ option{background:#231c2b;color:#fff}
 #hero .on{font-weight:600;font-size:15px}
 #hero h1{font-size:clamp(30px,8.5vw,54px);line-height:1.04;letter-spacing:-.025em;font-weight:800;margin:4px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;padding-bottom:.08em}
 #hero .by{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* la sombra va como filtro para que no se corte en un recuadro */
+#hero h1,#hero .by{text-shadow:none;filter:drop-shadow(0 1px 7px rgba(0,0,0,.6))}
 #pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;text-shadow:none}
 .pill{border-radius:99px;padding:6px 14px;font-size:15px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #left{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;padding-block:3px}
