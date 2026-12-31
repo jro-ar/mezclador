@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-v="20261231174805">
+<html lang="es" data-v="20261231202901">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -208,17 +208,24 @@ function applyVol(){
 function setX(v){xf=Math.min(1,Math.max(0,v));$('#xf').value=Math.round(xf*1000);applyVol();scene();
   if(!fade&&!seq)$('#mix').textContent='Mezclar a '+(xf<.5?'B':'A')}
 function load(d,id,play=false){
+  d.pend=null;
   d.id=id;d.want=null;d.cue=track(id)?.cue??null;d.q('.title').textContent=name(id);d.q('.go').disabled=d.cue==null;
   d.state=-1;d.sent=-1;d.taps=[];showBpm(d);
   if(!d.ready){d.want=id;return}
   d.p[play?'loadVideoById':'cueVideoById']({videoId:id});applyVol();drawDeck(d);if(!play)goLight(d);
 }
-/* ocupada = se está escuchando o es parte de una mezcla en curso; en pausa o ya afuera, se reemplaza */
-const busyDeck=d=>[fade,seq].some(m=>m&&(m.to===d||m.from===d))||(playing(d)&&(d.i?xf:1-xf)>.02);
+/* tocar un tema para una bandeja lo pone siempre en esa bandeja. Si ahí estaba sonando algo, lo reemplaza y sigue la música */
 function send(d,id){
   if(importing?.d===d)return say('Esperá un segundo, estoy leyendo la lista.');
-  if(d.id&&busyDeck(d)){d.queue.push(id);drawDeck(d);say(`La bandeja ${N[d.i]} está sonando: este tema queda en espera.`)}
-  else{load(d,id);say(`Listo en la bandeja ${N[d.i]}.`)}
+  id=store.alt[id]||id;d.queue=[];d.pend=null;
+  if(fade&&fade.from===d||seq&&seq.from===d&&seq.phase!=='in'){d.queue=[id];drawDeck(d);return say(`Se carga en la ${N[d.i]} apenas termine esta mezcla.`)}
+  if(fade||seq)stopMix();
+  const on=playing(d)&&(d.i?xf:1-xf)>.02;
+  if(!on){load(d,id);return say(`Listo en la bandeja ${N[d.i]}.`)}
+  const go=x=>{d.pend=null;load(d,x,true);say(`Sonando en la bandeja ${N[d.i]}.`)};
+  if(!CLIENT_ID||track(id)?.au||id in store.alt||!(token&&Date.now()<tokenEnd))return go(id);
+  d.pend=id;say('Cargando el tema…');
+  Promise.race([findDisc(id).catch(()=>null),new Promise(z=>setTimeout(z,4000))]).then(x=>{if(d.pend===id)go(x||id)});
 }
 function advance(d){
   let id=d.queue.shift();if(store.alt[id])id=store.alt[id];
@@ -406,25 +413,28 @@ let token=null,tokenEnd=0,client=null,cache={pl:null,items:{}},open_=null,found=
 try{cache={...cache,...JSON.parse(localStorage.getItem('mezclador-yt')||'{}')}}catch{}
 const saveYt=()=>{try{localStorage.setItem('mezclador-yt',JSON.stringify(cache))}catch{}};
 const plain=t=>new DOMParser().parseFromString(t||'','text/html').documentElement.textContent;
-function connect(){
-  if(token&&Date.now()<tokenEnd)return Promise.resolve();
+const READ='https://www.googleapis.com/auth/youtube.readonly',WRITE='https://www.googleapis.com/auth/youtube';let canAdd=false;
+function connect(add=false){
+  if(token&&Date.now()<tokenEnd&&(!add||canAdd))return Promise.resolve();
+  const scope=add?WRITE:READ;
   return new Promise((ok,no)=>{
     if(!window.google?.accounts?.oauth2)return no(Error('Google todavía está cargando. Probá de nuevo en unos segundos.'));
-    client=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:'https://www.googleapis.com/auth/youtube.readonly',
-      callback(r){if(r.error||!r.access_token||!google.accounts.oauth2.hasGrantedAllScopes(r,'https://www.googleapis.com/auth/youtube.readonly'))return no(Error('Falta el permiso para ver tus listas. Tocá Conectar y marcá la casilla de YouTube.'));
-        token=r.access_token;tokenEnd=Date.now()+(r.expires_in-60)*1000;ok()},
+    client=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope,
+      callback(r){if(r.error||!r.access_token||!google.accounts.oauth2.hasGrantedAllScopes(r,scope))return no(Error(add?'No se dio el permiso para sumar temas. No se agregó nada.':'Falta el permiso para ver tus listas. Tocá Conectar y marcá la casilla de YouTube.'));
+        token=r.access_token;canAdd=!!google.accounts.oauth2.hasGrantedAllScopes(r,WRITE);tokenEnd=Date.now()+(r.expires_in-60)*1000;ok()},
       error_callback(e){no(Error(e?.type==='popup_failed_to_open'?'El navegador bloqueó la ventana de Google. Permitila y probá de nuevo.':'No se completó la conexión con Google.'))}});
     client.requestAccessToken({prompt:''});
   });
 }
-async function api(path,params){
-  await connect();
-  const x=await fetch('https://www.googleapis.com/youtube/v3/'+path+'?'+new URLSearchParams(params),{headers:{Authorization:'Bearer '+token}});
+async function api(path,params,body){
+  if(!body)await connect();else if(!(token&&canAdd))throw Error('Se venció el permiso. Tocá el botón de nuevo: sigue desde donde quedó.');
+  const x=await fetch('https://www.googleapis.com/youtube/v3/'+path+'?'+new URLSearchParams(params),{headers:{Authorization:'Bearer '+token,...(body&&{'Content-Type':'application/json'})},...(body&&{method:'POST',body:JSON.stringify(body)})});
   const j=await x.json().catch(()=>({}));
   if(x.ok)return j;
   const why=j.error?.errors?.[0]?.reason||'';
+  if(body&&(x.status===409||x.status>=500))throw Object.assign(Error('YouTube no aceptó el tema.'),{again:true});
   if(x.status===401){token=null;throw Error('Se venció la conexión. Tocá de nuevo para renovarla.')}
-  if(/quota|rateLimit/i.test(why))throw Error('YouTube llegó al límite de búsquedas de hoy. Tus listas ya abiertas siguen disponibles.');
+  if(/quota|rateLimit/i.test(why))throw Object.assign(Error('YouTube llegó al límite de búsquedas de hoy. Tus listas ya abiertas siguen disponibles.'),{quota:true});
   if(x.status===404)throw Error('No encontré esa lista en tu cuenta.');
   throw Error('YouTube no respondió bien. Probá de nuevo.');
 }
@@ -449,9 +459,10 @@ function disc(desc){
   const[song,...by]=line.split(' · ');return{song:song.trim(),by};
 }
 const secsOf=d=>{const m=/^P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d||'');return m?(+m[1]||0)*86400+(+m[2]||0)*3600+(+m[3]||0)*60+(+m[4]||0):0};
+const blocked=g=>!!g&&(g.blocked?.includes('AR')||(g.allowed&&!g.allowed.includes('AR')));
 async function details(ids){const out={};
-  for(let i=0;i<ids.length;i+=50){const j=await api('videos',{part:'snippet,contentDetails,status',id:ids.slice(i,i+50).join(','),maxResults:50});
-    for(const v of j.items||[])out[v.id]={title:plain(v.snippet.title),ch:v.snippet.channelTitle,disc:disc(v.snippet.description),secs:secsOf(v.contentDetails.duration),ok:v.status?.embeddable!==false}}
+  for(let i=0;i<ids.length;i+=50){const j=await api('videos',{part:'snippet,contentDetails,status,statistics',id:ids.slice(i,i+50).join(','),maxResults:50});
+    for(const v of j.items||[])out[v.id]={title:plain(v.snippet.title),ch:v.snippet.channelTitle,disc:disc(v.snippet.description),secs:secsOf(v.contentDetails.duration),views:+v.statistics?.viewCount||0,ok:v.status?.embeddable!==false&&!blocked(v.contentDetails.regionRestriction)}}
   return out}
 const discTitle=x=>`${x.disc.by[0]} - ${x.disc.song}`;
 /* reconoce cuáles ya son «solo tema» (gasta 1 de las 10.000 unidades diarias cada 50 temas) */
@@ -494,6 +505,88 @@ async function goLight(d){
     if(n&&d.id===id&&!playing(d)&&d.state!==2&&!(fade&&(fade.to===d||fade.from===d))&&!(seq&&(seq.to===d||seq.from===d))){load(d,n);say('Cargado en versión solo tema, sin videoclip.')}
   }catch{}
 }
+/* ---------- sumar hits a la lista Tecno ----------
+   Solo agrega: no hay ninguna función que borre o cambie temas o listas de la cuenta. */
+const HITS=`Snap! - Rhythm Is a Dancer
+Culture Beat - Mr. Vain
+2 Unlimited - No Limit
+La Bouche - Be My Lover
+Gala - Freed from Desire
+Robert Miles - Children
+Eiffel 65 - Blue (Da Ba Dee)
+Real McCoy - Another Night
+Haddaway - Life
+Corona - Baby Baby
+Ice MC - Think About the Way
+Whigfield - Saturday Night
+Technotronic - Pump Up the Jam
+Robin S - Show Me Love
+Dr. Alban - It's My Life
+C+C Music Factory - Gonna Make You Sweat (Everybody Dance Now)
+Snap! - The Power
+Reel 2 Real - I Like to Move It
+Black Box - Ride on Time
+Faithless - Insomnia
+ATB - 9 PM (Till I Come)
+Darude - Sandstorm
+Livin' Joy - Dreamer
+2 Unlimited - Get Ready for This
+Real McCoy - Run Away
+Corona - Try Me Out
+Playahitty - The Summer Is Magic
+Cappella - U Got 2 Let the Music
+Captain Hollywood Project - More and More
+Double You - Please Don't Go
+Alice Deejay - Better Off Alone
+CeCe Peniston - Finally
+Crystal Waters - Gypsy Woman (She's Homeless)
+Ice MC - It's a Rainy Day
+Gala - Let a Boy Cry
+Masterboy - Feel the Heat of the Night
+Vengaboys - We Like to Party
+Magic Affair - Omen III
+Alexia - Uh La La La
+Dr. Alban - Sing Hallelujah
+Stardust - Music Sounds Better with You
+Modjo - Lady (Hear Me Tonight)`.split('\n').map(x=>{const k=x.indexOf(' - ');return{by:x.slice(0,k),song:x.slice(k+3)}});
+/* «Radio Edit», «Original Mix», etc. son la misma canción; un remix, un vivo o una regrabación, no */
+const plainV=t=>t.replace(/\s*[([][^)\]]*\b(radio|airplay|edit|original|single|album|video|7"|7''|official|remaster\w*|hd|4k|lyrics?)\b[^)\]]*[)\]]/gi,m=>/remix|live|vivo|acoustic|unplugged|karaoke|cover|instrumental|re-?record|sped|slowed/i.test(m)?m:'').replace(/\s-\s[^-]*\b(edit|radio|remaster\w*|original mix)\b[^-]*$/i,'');
+const who=t=>norm(t.replace(/[&+]/g,'').replace(/^the\s/i,''));
+const noPar=t=>core(plainV(t).replace(/\s*[([][^)\]]*[)\]]/g,''));
+const other=t=>kind(plainV(t)).includes('1')||/re-?record|\b20[12]\d\b|extended|megamix|mashup|medley|reaction|tutorial|\bvs?\.?\s/i.test(plainV(t));
+const isBy=(names,by)=>names.map(who).some(n=>n&&(n===who(by)||(who(by).length>3&&n.includes(who(by)))));
+function hitDisc(x,h){return!!x.disc&&x.ok&&!other(x.title)&&!other(x.disc.song)&&noPar(x.disc.song)===noPar(h.song)&&isBy(x.disc.by,h.by)&&x.secs>=120&&x.secs<=480}
+function hitVideo(x,h){if(x.disc||!x.ok||other(x.title)||x.secs<120||x.secs>480||x.views<500000)return false;
+  const[song,by]=split(plainV(x.title));return by?noPar(song).startsWith(noPar(h.song))&&isBy([by],h.by):noPar(song)===noPar(h.song)&&isBy([chName(x.ch)],h.by)}
+const mostSeen=(d,ok)=>Object.entries(d).filter(([,x])=>ok(x)).sort(([,a],[,b])=>b.views-a.views)[0];
+async function findHit(h){
+  const ask=async q=>details(((await api('search',{part:'snippet',type:'video',videoEmbeddable:'true',maxResults:25,q})).items||[]).map(i=>i.id.videoId));
+  const d=await ask(`${h.by} ${h.song} "Provided to YouTube by"`);let b=mostSeen(d,x=>hitDisc(x,h));
+  if(!b){const e={...d,...await ask(`${h.by} ${h.song}`)};b=mostSeen(e,x=>hitDisc(x,h))||mostSeen(e,x=>hitVideo(x,h))}
+  return b?{id:b[0],title:b[1].disc?discTitle(b[1]):b[1].title,ch:b[1].ch,...(b[1].disc&&{au:true})}:null;
+}
+const has=(l,h)=>l.some(t=>{const[song,by]=split(plainV(t.title));return noPar(song)===noPar(h.song)&&isBy([by,t.ch||''],h.by)||(norm(t.title).includes(noPar(h.song))&&norm(t.title).includes(who(h.by)))});
+async function fill(p,goal=30){
+  if(busy)return;busy=true;let n=0,end='';wake();
+  try{
+    say('Google te va a pedir permiso para sumar temas…',0);await connect(true);
+    const fresh=(await all('playlistItems',{part:'snippet',playlistId:p.id},5000)).map(i=>({id:i.snippet.resourceId.videoId,title:plain(i.snippet.title),ch:i.snippet.videoOwnerChannelTitle||''}));
+    const l=fresh.map(t=>/ - Topic$/.test(t.ch)?{...t,title:`${t.ch.slice(0,-8)} - ${t.title}`}:t);
+    store.fill||={ids:{},added:[]};const f=store.fill;goal-=f.added.filter(id=>l.some(t=>t.id===id)).length;
+    if(goal<=0)end=`${p.t} ya tiene los hits que sumó Mezclador.`;
+    else for(const h of HITS){
+      if(n>=goal)break;if(has(l,h))continue;
+      const key=h.by+' - '+h.song;say(`Buscando ${key} (${n} de ${goal} sumados)`,0);
+      if(!(key in f.ids)){f.ids[key]=await findHit(h);save()}
+      const t=f.ids[key];if(!t||l.some(x=>x.id===t.id))continue;
+      for(let k=0;;k++)try{await api('playlistItems',{part:'snippet'},{snippet:{playlistId:p.id,resourceId:{kind:'youtube#video',videoId:t.id}}});break}
+        catch(e){if(!e.again||k>=3)throw e;await new Promise(z=>setTimeout(z,1200*(k+1)))}
+      l.push(t);f.added.push(t.id);n++;save();
+    }
+    end||=n?`Listo: sumé ${n} temas a ${p.t}. Están al final de la lista.`:'No encontré temas nuevos para sumar.';
+  }catch(e){end=n?`Sumé ${n} temas y paré: ${e.message} Tocá el botón otra vez para seguir.`:e.message}
+  busy=false;if(n)await loadItems(p.id);drawYt();say(end,20000);
+}
 function search(text){view='q';found={text,l:[]};drawYt();
   job('Buscando…',async()=>{const j=await api('search',{part:'snippet',type:'video',videoEmbeddable:'true',videoCategoryId:'10',maxResults:25,q:text});
     const l=j.items.map(i=>song(i.id.videoId,i.snippet.title,i.snippet.channelTitle));await mark(l);
@@ -522,10 +615,11 @@ function drawYt(){
   }else if(view==='pl'&&open_){
     const l=cache.items[open_.id];btn('Volver',()=>{open_=null;drawYt()});bar.append(el('b','',open_.t));
     if(l?.length)btn('Agregar todos',()=>{const n=store.lib.length;l.forEach(t=>track(t.id)||store.lib.push({id:t.id,title:t.title,...(t.au&&{au:true})}));save();drawLib();say(`${store.lib.length-n} temas agregados a Mis temas.`)});
+    if(/^te(c|k|ch)no/.test(norm(open_.t)))btn('Sumar 30 hits de los 90',()=>fill(open_));
     btn('Actualizar',()=>loadItems(open_.id));
     if(l)l.length?u.append(...l.map(ytRow)):bar.append(el('p','hint','Esta lista está vacía.'));
   }else if(view==='pl'){
-    if(!cache.pl){btn('Conectar mi cuenta de YouTube',loadLists);bar.append(el('p','hint','Mezclador solo puede ver tus listas. No puede cambiar ni borrar nada.'))}
+    if(!cache.pl){btn('Conectar mi cuenta de YouTube',loadLists);bar.append(el('p','hint','Conectar solo permite ver tus listas. Para sumar temas se pide otro permiso, aparte.'))}
     else{bar.append(el('b','','Tus listas'));btn('Actualizar',loadLists);
       btn('Desconectar',()=>{if(token)google.accounts.oauth2.revoke(token,()=>{});token=null;cache={pl:null,items:{}};open_=null;try{localStorage.removeItem('mezclador-yt')}catch{}drawYt();say('Cuenta desconectada.')});
       u.append(...cache.pl.map(p=>{const li=el('li'),b=el('button','pl',p.t);b.onclick=()=>{open_=p;drawYt();if(!cache.items[p.id])loadItems(p.id)};li.append(b);if(p.n!=null)li.append(el('small','',p.n+(p.n===1?' tema':' temas')));return li}))}
