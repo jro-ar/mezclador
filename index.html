@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-v="20261231172756">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -319,7 +319,25 @@ $('#auto').onclick=()=>{auto=!auto;$('#auto').setAttribute('aria-pressed',auto);
 addEventListener('keydown',e=>{if(/INPUT|SELECT|BUTTON/.test(e.target.tagName)||e.ctrlKey||e.metaKey)return;
   const k=e.key.toLowerCase();if(k==='a')toggle(decks[0]);else if(k==='b')toggle(decks[1]);else if(k==='m')mix()});
 let lock;async function wake(){try{if(!lock||lock.released)lock=await navigator.wakeLock?.request('screen')}catch{}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&decks.some(playing))wake()});
+/* al salir, el teléfono pausa los videos: al volver sigue lo que estaba sonando */
+let wasOn=[];
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){wasOn=decks.filter(playing);return}
+  const l=wasOn;wasOn=[];setTimeout(()=>{for(const d of l)if(d.id&&d.state===2&&(d.i?xf:1-xf)>.02)d.p.playVideo();if(l.length)wake()},700);
+  if(!l.length)update();
+});
+/* versión nueva: se carga sola cuando no hay música; si está sonando, espera */
+const VERSION=document.documentElement.dataset.v;let newer=false,asked=0;
+async function update(){
+  if(!newer&&Date.now()-asked>60000){asked=Date.now();
+    try{const v=(await(await fetch('version.json?t='+Date.now(),{cache:'no-store'})).json()).v;newer=!!v&&v!==VERSION}catch{}}
+  if(!newer||document.hidden||decks.some(playing)||wasOn.length||fade||seq||busy||importing||document.activeElement===$('#q'))return;
+  let last;try{last=sessionStorage.getItem('tried')}catch{}
+  if(last&&Date.now()-last<120000)return;
+  try{sessionStorage.setItem('tried',Date.now());sessionStorage.setItem('decks',JSON.stringify({xf,d:decks.map(d=>({id:d.id,q:d.queue}))}))}catch{}
+  location.replace(location.pathname+'?v='+Date.now());
+}
+setInterval(update,30000);
 
 /* ---------- temas ---------- */
 function parse(text){
@@ -553,6 +571,9 @@ window.onYouTubeIframeAPIReady=()=>decks.forEach(d=>{
 });
 let started=false;
 function start(){if(started)return;started=true;
+  try{const o=JSON.parse(sessionStorage.getItem('decks')||'null');sessionStorage.removeItem('decks');
+    if(o){o.d.forEach((x,i)=>{if(!decks[i].id&&x.id){decks[i].queue=x.q||[];load(decks[i],x.id)}});setX(o.xf);say('Mezclador se actualizó.')}}catch{}
+  update();
   if('launchQueue'in window)launchQueue.setConsumer(p=>p.targetURL&&shared(new URL(p.targetURL)));
   shared(new URL(location.href));history.replaceState(null,'',location.pathname);
   store.lib.filter(t=>!t.title).slice(0,50).forEach(title)}
